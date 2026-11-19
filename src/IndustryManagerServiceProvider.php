@@ -2,19 +2,17 @@
 
 namespace IndustryManager;
 
+use IndustryManager\Console\Commands\ImportSdeCommand;
+use IndustryManager\Database\Seeders\ScheduleSeeder;
 use Seat\Services\AbstractSeatPlugin;
 
 /**
- * Industry Manager — service provider.
+ * Industry Manager service provider.
  *
- * Architectural rules locked at 2026-05-26:
- *   1. NO ESI calls from this plugin. Pure read-only consumer of tables
- *      SeAT already syncs (corporation_industry_jobs, corporation_blueprints,
- *      corporation_structures + corporation_assets for rigs, dgmTypeAttributes,
- *      SDE tables).
- *   2. Rig detection uses CorporationStructure->rig_slots (already implemented
- *      by SeAT core; same data the corp structure detail view renders).
- *   3. No pricing/ISK in v1. All price logic lands in v1.1 via MC PricingService.
+ * No ESI calls. Blueprints, jobs, structures, rigs and colonies are read from
+ * what SeAT already syncs; recipes, names and structure bonuses come from the
+ * plugin's own copy of CCP's static data (industry-manager:sde-import). No
+ * pricing in v1; that comes later through Manager Core.
  */
 class IndustryManagerServiceProvider extends AbstractSeatPlugin
 {
@@ -29,13 +27,11 @@ class IndustryManagerServiceProvider extends AbstractSeatPlugin
 
         $this->loadMigrationsFrom(__DIR__ . '/Database/migrations/');
 
-        // Command registration uses the dual-path pattern from SM
-        // (`commands()` for CLI bootstrap, `app->resolving(Kernel)` as the
-        // resolve-time fallback for web-invoked `Artisan::call(...)`). The
-        // command list is empty at scaffold time; populate as features land.
+        // commands() covers the console. The resolving() fallback registers
+        // them when a web request calls Artisan::call(), where commands() has
+        // no effect.
         $imCommands = [
-            // SDE import command removed for now (see register() note). Recipe
-            // tables are consumed when present but nothing imports them yet.
+            ImportSdeCommand::class,
         ];
 
         if (! empty($imCommands)) {
@@ -76,17 +72,9 @@ class IndustryManagerServiceProvider extends AbstractSeatPlugin
 
         $this->mergeConfigFrom(__DIR__ . '/Config/industry-manager.config.php', 'industry-manager');
 
-        // NOTE on recipe data: the industry + planetary recipe tables
-        // (industryActivity* / planetSchematics*) are NOT part of SeAT's core
-        // SDE, and SDE import has been REMOVED for now. The consuming code
-        // (ProductionCalculator, PiSchematicService, the SDE models) stays —
-        // it lights up if/when those tables are populated. IndustryData::
-        // isInstalled()/isPiInstalled() now check for actual ROWS (not just
-        // table existence), so every recipe-powered page degrades to a neutral
-        // "recipe data not loaded" notice until then. Everything that reads
-        // SeAT's live synced tables (blueprints, jobs, structures, planetary
-        // colonies) works regardless. A direct importer into plugin-owned
-        // tables can be re-introduced later.
+        $this->registerDatabaseSeeders([
+            ScheduleSeeder::class,
+        ]);
     }
 
     public function getName(): string

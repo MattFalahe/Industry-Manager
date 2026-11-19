@@ -4,12 +4,10 @@ namespace IndustryManager\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
-use Illuminate\Support\Facades\DB;
-use IndustryManager\Helpers\AttributeDiscovery;
 use IndustryManager\Helpers\Decryptor;
 use IndustryManager\Helpers\IndustryActivity;
 use IndustryManager\Helpers\IndustryData;
-use IndustryManager\Helpers\RigAttributes;
+use IndustryManager\Helpers\TypeNames;
 use IndustryManager\Services\BlueprintRepository;
 use IndustryManager\Services\CharacterResolver;
 use IndustryManager\Services\InventionCalculator;
@@ -22,10 +20,8 @@ use IndustryManager\Services\StructureService;
 /**
  * Industry Manager — primary controller.
  *
- * Sprint status:
- *   Sprint 0  -> diagnostic() attribute-ID discovery tool                (SHIPPED)
- *   v1.0.0    -> index/blueprints/calculator on the real engine          (THIS)
- *   later     -> structures rig bonuses, invention, reactions
+ * Pages built on SeAT live data work from install; the recipe pages wait
+ * for the first static data import.
  */
 class IndustryManagerController extends Controller
 {
@@ -126,7 +122,7 @@ class IndustryManagerController extends Controller
                 ]);
 
                 if (! empty($recipe['product_type_id'])) {
-                    $productName = DB::table('invTypes')->where('typeID', $recipe['product_type_id'])->value('typeName');
+                    $productName = TypeNames::nameOf((int) $recipe['product_type_id']);
                 }
 
                 // Offer the ME levels the user actually owns for this blueprint,
@@ -178,7 +174,7 @@ class IndustryManagerController extends Controller
     {
         return view('industry-manager::structures.index', [
             'structures' => $structures->forUser(),
-            'rigsCalibrated' => RigAttributes::isConfigured(),
+            'bonusesLoaded' => IndustryData::isInstalled(),
         ]);
     }
 
@@ -231,7 +227,7 @@ class IndustryManagerController extends Controller
         if ($sdeReady && $formula !== null && ctype_digit((string) $formula)) {
             $recipe = $calc->recipe((int) $formula, IndustryActivity::REACTIONS);
             if ($recipe && ! empty($recipe['product_type_id'])) {
-                $productName = DB::table('invTypes')->where('typeID', $recipe['product_type_id'])->value('typeName');
+                $productName = TypeNames::nameOf((int) $recipe['product_type_id']);
             }
         }
 
@@ -255,6 +251,7 @@ class IndustryManagerController extends Controller
     {
         return view('industry-manager::settings.index', [
             'sde' => $status->sdeStatus(),
+            'imports' => $status->importState(),
             'coverage' => $status->recipeCoverage(),
             'cacheDriver' => $status->cacheDriver(),
         ]);
@@ -267,61 +264,38 @@ class IndustryManagerController extends Controller
 
     /**
      * Diagnostic page — admin-only, tabbed:
-     *   Health Checks (default) / Data Integrity / Industry Trace / Attribute Discovery
+     *   Health Checks (default) / Data Integrity / Imports / Industry Trace
      */
     public function diagnostic(Request $request, StatusService $status, ProductionCalculator $calc)
     {
-        // --- Health / Data Integrity ---
+        // --- Health / Data Integrity / Imports ---
         $sde = $status->sdeStatus();
         $coverage = $status->recipeCoverage();
         $cacheDriver = $status->cacheDriver();
+        $checks = $status->importChecks();
+        $imports = $status->recentImports();
 
         // --- Industry Trace ---
+        // A hand-made address can send a list here, and casting one to text is a 500.
         $traceBp = $request->query('trace_bp');
+        $traceBp = is_string($traceBp) && ctype_digit($traceBp) ? $traceBp : null;
         $traceMe = max(0, min(10, (int) $request->query('trace_me', 0)));
         $traceRuns = max(1, (int) $request->query('trace_runs', 1));
         $trace = null;
-        if (IndustryData::isInstalled() && $traceBp !== null && ctype_digit((string) $traceBp)) {
+        if (IndustryData::isInstalled() && $traceBp !== null) {
             $trace = $calc->trace((int) $traceBp, $traceMe, $traceRuns);
-        }
-
-        // --- Attribute Discovery (Sprint 0 tool) ---
-        $error = null;
-        $categories = [];
-        $rigGroups = [];
-        $rigTypes = [];
-        $attrDump = [];
-        $crossRef = [];
-
-        try {
-            $categories = AttributeDiscovery::findStructureCategories();
-            $rigGroups = AttributeDiscovery::findRigGroups();
-            $rigTypes = AttributeDiscovery::findIndustryRigTypes();
-
-            $typeIDs = array_column($rigTypes, 'typeID');
-            $attrDump = AttributeDiscovery::dumpAttributesForTypes($typeIDs);
-            $crossRef = AttributeDiscovery::crossReferenceAttributes($rigTypes, $attrDump);
-        } catch (\Throwable $e) {
-            $error = $e->getMessage();
-            \Illuminate\Support\Facades\Log::warning(
-                '[Industry Manager] Diagnostic discovery query failed: ' . $e->getMessage()
-            );
         }
 
         return view('industry-manager::diagnostic.index', [
             'sde' => $sde,
             'coverage' => $coverage,
             'cacheDriver' => $cacheDriver,
+            'checks' => $checks,
+            'imports' => $imports,
             'trace' => $trace,
             'traceBp' => $traceBp,
             'traceMe' => $traceMe,
             'traceRuns' => $traceRuns,
-            'error' => $error,
-            'categories' => $categories,
-            'rigGroups' => $rigGroups,
-            'rigTypes' => $rigTypes,
-            'attrDump' => $attrDump,
-            'crossRef' => $crossRef,
         ]);
     }
 }

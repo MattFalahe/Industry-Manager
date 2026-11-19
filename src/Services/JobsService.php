@@ -5,6 +5,7 @@ namespace IndustryManager\Services;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use IndustryManager\Helpers\IndustryActivity;
+use IndustryManager\Helpers\TypeNames;
 
 /**
  * JobsService — reads SeAT-synced industry jobs (character + corporation) for
@@ -57,30 +58,29 @@ class JobsService
     {
         $names = DB::table('character_infos')->whereIn('character_id', $charIds)->pluck('name', 'character_id');
 
-        return DB::table('character_industry_jobs as j')
-            ->leftJoin('invTypes as bt', 'bt.typeID', '=', 'j.blueprint_type_id')
-            ->leftJoin('invTypes as pt', 'pt.typeID', '=', 'j.product_type_id')
+        $query = TypeNames::join(DB::table('character_industry_jobs as j'), 'j.blueprint_type_id', 'bt');
+
+        return TypeNames::join($query, 'j.product_type_id', 'pt')
             ->leftJoin('universe_structures as u', 'u.structure_id', '=', 'j.facility_id')
             ->whereIn('j.character_id', $charIds)
             ->get([
                 'j.job_id', 'j.character_id as owner_id', 'j.activity_id', 'j.runs', 'j.status',
                 'j.start_date', 'j.end_date', 'j.installer_id', 'j.product_type_id',
-                'bt.typeName as blueprint_name', 'pt.typeName as product_name', 'u.name as facility_name',
+                TypeNames::name('bt', 'blueprint_name'), TypeNames::name('pt', 'product_name'), 'u.name as facility_name',
             ])
             ->map(fn ($r) => $this->normalize($r, 'character', $names[$r->installer_id] ?? null));
     }
 
     private function corporationJobs(array $corpIds): Collection
     {
-        $jobs = DB::table('corporation_industry_jobs as j')
-            ->leftJoin('invTypes as bt', 'bt.typeID', '=', 'j.blueprint_type_id')
-            ->leftJoin('invTypes as pt', 'pt.typeID', '=', 'j.product_type_id')
+        $query = TypeNames::join(DB::table('corporation_industry_jobs as j'), 'j.blueprint_type_id', 'bt');
+        $jobs = TypeNames::join($query, 'j.product_type_id', 'pt')
             ->leftJoin('universe_structures as u', 'u.structure_id', '=', 'j.facility_id')
             ->whereIn('j.corporation_id', $corpIds)
             ->get([
                 'j.job_id', 'j.corporation_id as owner_id', 'j.activity_id', 'j.runs', 'j.status',
                 'j.start_date', 'j.end_date', 'j.installer_id', 'j.product_type_id',
-                'bt.typeName as blueprint_name', 'pt.typeName as product_name', 'u.name as facility_name',
+                TypeNames::name('bt', 'blueprint_name'), TypeNames::name('pt', 'product_name'), 'u.name as facility_name',
             ]);
 
         $installerIds = $jobs->pluck('installer_id')->unique()->filter()->all();

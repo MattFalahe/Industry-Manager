@@ -4,18 +4,25 @@ namespace IndustryManager\Services;
 
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use IndustryManager\Helpers\RigAttributes;
+use IndustryManager\Helpers\IndustryActivity;
+use IndustryManager\Helpers\IndustryData;
+use IndustryManager\Helpers\SecurityBand;
+use IndustryManager\Helpers\StructureBonus;
 use IndustryManager\Helpers\StructureTypes;
+use IndustryManager\Helpers\TypeNames;
 
 /**
  * StructureService — the user's corporation industry structures (Engineering
- * Complexes + Refineries) with their fitted rigs and (once RigAttributes is
- * calibrated) the rig bonus magnitudes.
+ * Complexes + Refineries) with their fitted rigs and what each is worth where
+ * it stands.
  *
  * Rigs are read with ONE targeted query against corporation_assets filtered to
  * RigSlot location_flags — NOT by eager-loading every asset at each structure
  * (which would pull fuel, ammo, etc.). This mirrors what SeAT's own structure
  * detail view surfaces via CorporationStructure->rig_slots, but stays cheap.
+ *
+ * Bonuses come from the imported structure bonuses, so a rig's numbers follow
+ * CCP's data, its own security scaling included.
  */
 class StructureService
 {
@@ -36,8 +43,7 @@ class StructureService
             return collect();
         }
 
-        $structures = DB::table('corporation_structures as s')
-            ->leftJoin('invTypes as t', 't.typeID', '=', 's.type_id')
+        $structures = TypeNames::join(DB::table('corporation_structures as s'), 's.type_id', 't')
             ->leftJoin('universe_structures as u', 'u.structure_id', '=', 's.structure_id')
             ->leftJoin('mapDenormalize as m', 'm.itemID', '=', 's.system_id')
             ->whereIn('s.corporation_id', $corpIds)
@@ -45,7 +51,7 @@ class StructureService
             ->get([
                 's.structure_id',
                 's.type_id',
-                't.typeName as type_name',
+                TypeNames::name('t', 'type_name'),
                 'u.name as struct_name',
                 'm.itemName as system_name',
                 'm.security',
@@ -55,43 +61,33 @@ class StructureService
             return collect();
         }
 
-        $structureIds = $structures->pluck('structure_id')->all();
-
-        $rigRows = DB::table('corporation_assets as a')
-            ->leftJoin('invTypes as t', 't.typeID', '=', 'a.type_id')
-            ->whereIn('a.location_id', $structureIds)
+        $rigRows = TypeNames::join(DB::table('corporation_assets as a'), 'a.type_id', 't')
+            ->whereIn('a.location_id', $structures->pluck('structure_id')->all())
             ->where('a.location_flag', 'like', 'RigSlot%')
-            ->get(['a.location_id', 'a.type_id', 't.typeName']);
+            ->get(['a.location_id', 'a.type_id', TypeNames::name('t', 'type_name')]);
 
         $rigsByStructure = $rigRows->groupBy('location_id');
-        $configured = RigAttributes::isConfigured();
 
-        // When calibrated, preload bonus attributes for all fitted rig types in
-        // one query rather than per-rig.
-        $bonusByRigType = [];
-        if ($configured) {
-            $rigTypeIds = $rigRows->pluck('type_id')->unique()->filter()->all();
-            $bonusByRigType = $this->loadRigBonuses($rigTypeIds);
-        }
+        $sourceIds = $rigRows->pluck('type_id')->merge($structures->pluck('type_id'))->map(fn ($id) => (int) $id)->unique()->all();
+        $bonuses = $this->bonusRows($sourceIds);
+        $filterNames = $this->filterNames($bonuses);
 
-        return $structures->map(function ($s) use ($rigsByStructure, $configured, $bonusByRigType) {
+        return $structures->map(function ($s) use ($rigsByStructure, $bonuses, $filterNames) {
             $security = $s->security !== null ? (float) $s->security : null;
+            $band = SecurityBand::of($security);
 
-            $rigs = ($rigsByStructure[$s->structure_id] ?? collect())->map(function ($r) use ($configured, $bonusByRigType, $security) {
-                $rig = [
+            $rigs = ($rigsByStructure[$s->structure_id] ?? collect())->map(function ($r) use ($bonuses, $filterNames, $band) {
+                $rows = $bonuses[(int) $r->type_id] ?? [];
+
+                return [
                     'type_id' => (int) $r->type_id,
-                    'name' => $r->typeName ?? ('Rig #' . $r->type_id),
+                    'name' => $r->type_name ?? ('Rig #' . $r->type_id),
+                    'bonuses' => $this->summarise($rows, $band),
+                    'targets' => array_values(array_unique(array_filter(array_map(
+                        fn ($row) => $filterNames[(int) $row->filter_id] ?? null,
+                        $rows
+                    )))),
                 ];
-
-                if ($configured && isset($bonusByRigType[(int) $r->type_id])) {
-                    $raw = $bonusByRigType[(int) $r->type_id];
-                    $mult = RigAttributes::securityMultiplier($security);
-                    $rig['me_bonus'] = $raw['me'] !== null ? round(abs($raw['me']) * $mult, 2) : null;
-                    $rig['te_bonus'] = $raw['te'] !== null ? round(abs($raw['te']) * $mult, 2) : null;
-                    $rig['cost_bonus'] = $raw['cost'] !== null ? round(abs($raw['cost']) * $mult, 2) : null;
-                }
-
-                return $rig;
             })->values()->all();
 
             return [
@@ -103,58 +99,76 @@ class StructureService
                 'size' => StructureTypes::sizeClass((int) $s->type_id),
                 'system_name' => $s->system_name ?: 'Unknown',
                 'security' => $security !== null ? round($security, 1) : null,
-                'security_class' => RigAttributes::securityClass($security),
-                'security_multiplier' => RigAttributes::securityMultiplier($security),
+                'security_class' => SecurityBand::label($band),
+                'bonuses' => $this->summarise($bonuses[(int) $s->type_id] ?? [], $band),
                 'rigs' => $rigs,
             ];
         })->sortBy('name')->values();
     }
 
     /**
-     * Load ME/TE/cost dogma attribute values for a set of rig type IDs in one
-     * query. Only called when RigAttributes is calibrated.
+     * The best saving per activity and kind, as the card shows it. A rig with
+     * one row per product group (equipment, ammo, drones) saves the same on
+     * each, so the largest stands for all of them.
      *
-     * @param  int[]  $rigTypeIds
-     * @return array<int,array{me:?float,te:?float,cost:?float}>
+     * @param  object[]  $rows
+     * @return array<int,array{activity:string, material:?float, time:?float, cost:?float}>
      */
-    private function loadRigBonuses(array $rigTypeIds): array
+    private function summarise(array $rows, ?string $band): array
     {
-        $attrIds = array_values(array_filter([
-            RigAttributes::ME_BONUS_ATTRIBUTE,
-            RigAttributes::TE_BONUS_ATTRIBUTE,
-            RigAttributes::COST_BONUS_ATTRIBUTE,
-        ], fn ($v) => $v !== null));
+        $out = [];
+        foreach ($rows as $row) {
+            $saving = StructureBonus::saving($row, $band);
+            if ($saving === null || $saving == 0.0) {
+                continue;
+            }
 
-        if (empty($rigTypeIds) || empty($attrIds)) {
+            $act = (int) $row->activity_id;
+            $out[$act] = $out[$act] ?? ['activity' => IndustryActivity::name($act), 'material' => null, 'time' => null, 'cost' => null];
+            $out[$act][$row->bonus] = max($out[$act][$row->bonus] ?? 0.0, $saving);
+        }
+        ksort($out);
+
+        return array_values($out);
+    }
+
+    /**
+     * @param  int[]  $sourceIds
+     * @return array<int,object[]>
+     */
+    private function bonusRows(array $sourceIds): array
+    {
+        if ($sourceIds === [] || ! IndustryData::isInstalled()) {
             return [];
         }
 
-        $rows = DB::table('dgmTypeAttributes')
-            ->whereIn('typeID', $rigTypeIds)
-            ->whereIn('attributeID', $attrIds)
-            ->get(['typeID', 'attributeID', 'valueFloat', 'valueInt']);
+        return DB::table(IndustryData::TABLE_STRUCTURE_BONUSES)
+            ->whereIn('source_type_id', $sourceIds)
+            ->get()
+            ->groupBy('source_type_id')
+            ->map(fn ($rows) => $rows->all())
+            ->all();
+    }
 
-        $out = [];
-        foreach ($rows as $row) {
-            $tid = (int) $row->typeID;
-            $val = $row->valueFloat;
-            if ($val === null) {
-                $val = $row->valueInt;
-            }
-
-            if (! isset($out[$tid])) {
-                $out[$tid] = ['me' => null, 'te' => null, 'cost' => null];
-            }
-
-            if ((int) $row->attributeID === RigAttributes::ME_BONUS_ATTRIBUTE) {
-                $out[$tid]['me'] = $val;
-            } elseif ((int) $row->attributeID === RigAttributes::TE_BONUS_ATTRIBUTE) {
-                $out[$tid]['te'] = $val;
-            } elseif ((int) $row->attributeID === RigAttributes::COST_BONUS_ATTRIBUTE) {
-                $out[$tid]['cost'] = $val;
+    /** @return array<int,string> */
+    private function filterNames(array $bonuses): array
+    {
+        $ids = [];
+        foreach ($bonuses as $rows) {
+            foreach ($rows as $row) {
+                if ((int) $row->filter_id > 0) {
+                    $ids[(int) $row->filter_id] = true;
+                }
             }
         }
 
-        return $out;
+        if ($ids === []) {
+            return [];
+        }
+
+        return DB::table(IndustryData::TABLE_FILTERS)
+            ->whereIn('filter_id', array_keys($ids))
+            ->pluck('name', 'filter_id')
+            ->all();
     }
 }

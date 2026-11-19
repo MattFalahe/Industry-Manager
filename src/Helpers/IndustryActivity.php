@@ -5,9 +5,9 @@ namespace IndustryManager\Helpers;
 /**
  * IndustryActivity — EVE industry activity IDs + display metadata.
  *
- * These IDs are the `activityID` column shared across the industryActivity*
- * SDE tables and the `activity_id` column on character/corporation_industry_jobs.
- * They are stable CCP constants.
+ * These IDs are the `activity_id` column on the plugin's blueprint tables and
+ * on SeAT's character/corporation_industry_jobs. They are stable CCP
+ * constants.
  */
 class IndustryActivity
 {

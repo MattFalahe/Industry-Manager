@@ -1,4 +1,6 @@
 /vendor/
+/tests/vendor/
+/tests/composer.lock
 /node_modules/
 composer.lock
 package-lock.json

@@ -11,5 +11,5 @@ return [
     'manage_description' => 'Allows changes to per-corp configuration (e.g. default ME tax assumption, future routing map).',
 
     'admin_label' => 'Administer Industry Manager',
-    'admin_description' => 'Grants access to the Diagnostic page (URL: /industry-manager/diagnostic). Intended for operators troubleshooting calc discrepancies or running the attribute-ID discovery tool.',
+    'admin_description' => 'Grants access to the Diagnostic page (URL: /industry-manager/diagnostic). Intended for operators checking the static data imports or troubleshooting calculator discrepancies.',
 ];

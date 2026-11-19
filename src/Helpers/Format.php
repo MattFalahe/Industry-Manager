@@ -40,4 +40,28 @@ class Format
 
         return implode(' ', $parts) ?: '0s';
     }
+
+    /** 3.8 -> "3.8", 20.0 -> "20". */
+    public static function percent(float $value): string
+    {
+        return rtrim(rtrim(number_format($value, 2, '.', ''), '0'), '.');
+    }
+
+    /**
+     * One activity's savings as chips: material => "-2% material", time => "-20% time".
+     *
+     * @param  array{material:?float, time:?float, cost:?float}  $bonus
+     * @return array<string,string>
+     */
+    public static function savings(array $bonus): array
+    {
+        $parts = [];
+        foreach (['material', 'time', 'cost'] as $kind) {
+            if (($bonus[$kind] ?? null) !== null) {
+                $parts[$kind] = '-' . self::percent((float) $bonus[$kind]) . '% ' . $kind;
+            }
+        }
+
+        return $parts;
+    }
 }

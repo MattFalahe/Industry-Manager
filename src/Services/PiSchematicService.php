@@ -7,14 +7,14 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use IndustryManager\Helpers\IndustryData;
 use IndustryManager\Helpers\PiTier;
+use IndustryManager\Helpers\TypeNames;
 
 /**
- * PiSchematicService — resolves Planetary Industry factory schematics from the
- * registered SDE (planetSchematics + planetSchematicsTypeMap) and builds the
- * recursive P4 -> P0 input tree.
+ * PiSchematicService — resolves Planetary Industry factory schematics and
+ * builds the recursive P4 -> P0 input tree.
  *
  * PI has no ME/efficiency: input quantities are fixed, so the tree is
- * deterministic. Recipes are cached per SDE version like the manufacturing
+ * deterministic. Recipes are cached per import like the manufacturing
  * recipes.
  */
 class PiSchematicService
@@ -27,7 +27,7 @@ class PiSchematicService
     private static ?array $outputMapMemo = null;
 
     /**
-     * productTypeID => schematicID for every schematic output.
+     * Output type => schematic, for every schematic.
      *
      * @return array<int,int>
      */
@@ -44,9 +44,9 @@ class PiSchematicService
         $cacheKey = 'im:pi:outmap:' . $this->sdeVersion();
 
         return self::$outputMapMemo = Cache::remember($cacheKey, self::TTL, function () {
-            return DB::table(IndustryData::TABLE_PI_TYPEMAP)
-                ->where('isInput', 0)
-                ->pluck('schematicID', 'typeID')
+            return DB::table(IndustryData::TABLE_PI_TYPES)
+                ->where('is_input', false)
+                ->pluck('schematic_id', 'type_id')
                 ->map(fn ($v) => (int) $v)
                 ->toArray();
         });
@@ -115,23 +115,23 @@ class PiSchematicService
         }
 
         $cached = Cache::remember('im:pi:all:' . $this->sdeVersion(), self::TTL, function () {
-            return DB::table(IndustryData::TABLE_PI_TYPEMAP . ' as m')
-                ->join(IndustryData::TABLE_PI_SCHEMATICS . ' as s', 's.schematicID', '=', 'm.schematicID')
-                ->leftJoin('invTypes as t', 't.typeID', '=', 'm.typeID')
-                ->where('m.isInput', 0)
-                ->orderBy('t.typeName')
+            return DB::table(IndustryData::TABLE_PI_TYPES . ' as m')
+                ->join(IndustryData::TABLE_PI_SCHEMATICS . ' as s', 's.schematic_id', '=', 'm.schematic_id')
+                ->leftJoin(IndustryData::TABLE_TYPES . ' as t', 't.type_id', '=', 'm.type_id')
+                ->where('m.is_input', false)
+                ->orderBy('t.name')
                 ->get([
-                    'm.schematicID', 'm.typeID as output_type_id', 'm.quantity as output_qty',
-                    's.schematicName', 's.cycleTime', 't.typeName as output_name', 't.marketGroupID',
+                    'm.schematic_id', 'm.type_id as output_type_id', 'm.quantity as output_qty',
+                    's.name as schematic_name', 's.cycle_time', 't.name as output_name', 't.market_group_id',
                 ])
                 ->map(fn ($r) => [
-                    'schematic_id' => (int) $r->schematicID,
-                    'schematic_name' => $r->schematicName,
+                    'schematic_id' => (int) $r->schematic_id,
+                    'schematic_name' => $r->schematic_name,
                     'output_type_id' => (int) $r->output_type_id,
                     'output_name' => $r->output_name ?? ('Type #' . $r->output_type_id),
                     'output_qty' => (int) $r->output_qty,
-                    'cycle_time' => (int) $r->cycleTime,
-                    'tier' => PiTier::tierForMarketGroup($r->marketGroupID !== null ? (int) $r->marketGroupID : null),
+                    'cycle_time' => (int) $r->cycle_time,
+                    'tier' => PiTier::tierForMarketGroup($r->market_group_id !== null ? (int) $r->market_group_id : null),
                 ])
                 ->all();
         });
@@ -144,28 +144,28 @@ class PiSchematicService
     private function buildRecipe(int $schematicId): ?array
     {
         $base = DB::table(IndustryData::TABLE_PI_SCHEMATICS)
-            ->where('schematicID', $schematicId)
-            ->first(['schematicName', 'cycleTime']);
+            ->where('schematic_id', $schematicId)
+            ->first(['name', 'cycle_time']);
 
         if (! $base) {
             return null;
         }
 
-        $rows = DB::table(IndustryData::TABLE_PI_TYPEMAP . ' as m')
-            ->leftJoin('invTypes as t', 't.typeID', '=', 'm.typeID')
-            ->where('m.schematicID', $schematicId)
-            ->get(['m.typeID', 'm.quantity', 'm.isInput', 't.typeName', 't.marketGroupID']);
+        $rows = DB::table(IndustryData::TABLE_PI_TYPES . ' as m')
+            ->leftJoin(IndustryData::TABLE_TYPES . ' as t', 't.type_id', '=', 'm.type_id')
+            ->where('m.schematic_id', $schematicId)
+            ->get(['m.type_id', 'm.quantity', 'm.is_input', 't.name', 't.market_group_id']);
 
         $output = null;
         $inputs = [];
         foreach ($rows as $r) {
             $entry = [
-                'type_id' => (int) $r->typeID,
-                'name' => $r->typeName ?? ('Type #' . $r->typeID),
+                'type_id' => (int) $r->type_id,
+                'name' => $r->name ?? ('Type #' . $r->type_id),
                 'qty' => (int) $r->quantity,
-                'tier' => PiTier::tierForMarketGroup($r->marketGroupID !== null ? (int) $r->marketGroupID : null),
+                'tier' => PiTier::tierForMarketGroup($r->market_group_id !== null ? (int) $r->market_group_id : null),
             ];
-            if ((int) $r->isInput === 0) {
+            if (! $r->is_input) {
                 $output = $entry;
             } else {
                 $inputs[] = $entry;
@@ -174,8 +174,8 @@ class PiSchematicService
 
         return [
             'schematic_id' => $schematicId,
-            'name' => $base->schematicName,
-            'cycle_time' => (int) $base->cycleTime,
+            'name' => $base->name,
+            'cycle_time' => (int) $base->cycle_time,
             'output' => $output,
             'inputs' => $inputs,
         ];
@@ -229,7 +229,7 @@ class PiSchematicService
 
     private function typeName(int $typeId): string
     {
-        $n = DB::table('invTypes')->where('typeID', $typeId)->value('typeName');
+        $n = TypeNames::nameOf($typeId);
 
         return $n ?: ('Type #' . $typeId);
     }

@@ -70,7 +70,7 @@
 
         @if($sdeReady && $bp && !$recipe)
             <div class="alert alert-warning">
-                No manufacturing recipe found for blueprint type ID <code>{{ $bp }}</code>. Make sure it's a blueprint (not the product), and that the SDE industry tables are loaded.
+                No manufacturing recipe found for blueprint type ID <code>{{ $bp }}</code>. Make sure it's a blueprint (not the product).
             </div>
         @endif
 

@@ -15,10 +15,9 @@ use IndustryManager\Helpers\IndustryData;
  *
  * Performance design:
  *   - A blueprint's RECIPE (which materials, base quantities, time, product) is
- *     static SDE data, independent of ME/runs. We cache it keyed by the recipe
- *     import version (IndustryData::recipeVersion), so re-running the importer
- *     invalidates it and it otherwise lives ~forever. ME/runs are applied
- *     cheaply at compute time.
+ *     static data, independent of ME/runs. It is cached under the import that
+ *     loaded it (IndustryData::recipeVersion), so the next import starts a
+ *     fresh cache. ME/runs are applied cheaply at compute time.
  *   - The product->blueprint reverse map ("can this material be built?") is
  *     built once and cached as a single blob, plus memoised per request.
  *   - Recursion reuses cached recipes, so a deep tree is mostly array math.
@@ -61,7 +60,7 @@ class ProductionCalculator
     }
 
     /**
-     * productTypeID => blueprintTypeID for an activity (default manufacturing).
+     * Product type => blueprint type for an activity (default manufacturing).
      * Lets the tree decide whether a material is itself buildable.
      *
      * @return array<int,int>
@@ -80,8 +79,8 @@ class ProductionCalculator
 
         $map = Cache::remember($cacheKey, self::RECIPE_TTL, function () use ($activityId) {
             return DB::table(IndustryData::TABLE_PRODUCTS)
-                ->where('activityID', $activityId)
-                ->pluck('typeID', 'productTypeID')   // key = product, value = blueprint
+                ->where('activity_id', $activityId)
+                ->pluck('blueprint_type_id', 'product_type_id')   // key = product, value = blueprint
                 ->map(fn ($v) => (int) $v)
                 ->toArray();
         });
@@ -211,59 +210,55 @@ class ProductionCalculator
     private function buildRecipe(int $bp, int $activityId): ?array
     {
         $product = DB::table(IndustryData::TABLE_PRODUCTS)
-            ->where('typeID', $bp)
-            ->where('activityID', $activityId)
-            ->first(['productTypeID', 'quantity']);
+            ->where('blueprint_type_id', $bp)
+            ->where('activity_id', $activityId)
+            ->first(['product_type_id', 'quantity']);
 
         $materials = DB::table(IndustryData::TABLE_MATERIALS . ' as m')
-            ->leftJoin('invTypes as t', 't.typeID', '=', 'm.materialTypeID')
-            ->leftJoin('invGroups as g', 'g.groupID', '=', 't.groupID')
-            ->where('m.typeID', $bp)
-            ->where('m.activityID', $activityId)
-            ->get(['m.materialTypeID', 'm.quantity', 't.typeName', 't.groupID', 'g.categoryID']);
+            ->leftJoin(IndustryData::TABLE_TYPES . ' as t', 't.type_id', '=', 'm.material_type_id')
+            ->where('m.blueprint_type_id', $bp)
+            ->where('m.activity_id', $activityId)
+            ->get(['m.material_type_id', 'm.quantity', 't.name', 't.group_id', 't.category_id']);
 
         if ($materials->isEmpty() && $product === null) {
             return null;
         }
 
-        $time = DB::table(IndustryData::TABLE_ACTIVITY)
-            ->where('typeID', $bp)
-            ->where('activityID', $activityId)
+        $time = DB::table(IndustryData::TABLE_ACTIVITIES)
+            ->where('blueprint_type_id', $bp)
+            ->where('activity_id', $activityId)
             ->value('time');
 
-        $skills = [];
-        if (IndustryData::hasTable(IndustryData::TABLE_SKILLS)) {
-            $skills = DB::table(IndustryData::TABLE_SKILLS . ' as s')
-                ->leftJoin('invTypes as t', 't.typeID', '=', 's.skillID')
-                ->where('s.typeID', $bp)
-                ->where('s.activityID', $activityId)
-                ->get(['s.skillID', 's.level', 't.typeName'])
-                ->map(fn ($r) => [
-                    'skill_id' => (int) $r->skillID,
-                    'name' => $r->typeName ?? ('Skill #' . $r->skillID),
-                    'level' => (int) $r->level,
-                ])
-                ->all();
-        }
+        $skills = DB::table(IndustryData::TABLE_SKILLS . ' as s')
+            ->leftJoin(IndustryData::TABLE_TYPES . ' as t', 't.type_id', '=', 's.skill_type_id')
+            ->where('s.blueprint_type_id', $bp)
+            ->where('s.activity_id', $activityId)
+            ->get(['s.skill_type_id', 's.level', 't.name'])
+            ->map(fn ($r) => [
+                'skill_id' => (int) $r->skill_type_id,
+                'name' => $r->name ?? ('Skill #' . $r->skill_type_id),
+                'level' => (int) $r->level,
+            ])
+            ->all();
 
-        $blueprintName = DB::table('invTypes')->where('typeID', $bp)->value('typeName');
+        $blueprintName = DB::table(IndustryData::TABLE_TYPES)->where('type_id', $bp)->value('name');
         $buildable = $this->buildableMap(IndustryActivity::MANUFACTURING);
 
         return [
             'blueprint_type_id' => $bp,
             'blueprint_name' => $blueprintName ?? ('Blueprint #' . $bp),
             'activity_id' => $activityId,
-            'product_type_id' => $product->productTypeID ?? null,
+            'product_type_id' => isset($product->product_type_id) ? (int) $product->product_type_id : null,
             'product_quantity' => (int) ($product->quantity ?? 1),
             'time' => (int) ($time ?? 0),
             'materials' => $materials->map(function ($m) use ($buildable) {
-                $mid = (int) $m->materialTypeID;
+                $mid = (int) $m->material_type_id;
 
                 return [
                     'type_id' => $mid,
-                    'name' => $m->typeName ?? ('Type #' . $mid),
-                    'group_id' => $m->groupID !== null ? (int) $m->groupID : null,
-                    'category_id' => $m->categoryID !== null ? (int) $m->categoryID : null,
+                    'name' => $m->name ?? ('Type #' . $mid),
+                    'group_id' => $m->group_id !== null ? (int) $m->group_id : null,
+                    'category_id' => $m->category_id !== null ? (int) $m->category_id : null,
                     'base_quantity' => (int) $m->quantity,
                     'buildable_blueprint' => $buildable[$mid] ?? null,
                 ];

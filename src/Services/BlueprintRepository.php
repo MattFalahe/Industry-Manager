@@ -4,14 +4,15 @@ namespace IndustryManager\Services;
 
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use IndustryManager\Helpers\TypeNames;
 
 /**
  * BlueprintRepository — fast, scoped reads of the SeAT-synced
  * character_blueprints + corporation_blueprints tables.
  *
  * Performance notes (lessons from auditing Blueprint Manager):
- *   - Uses the query builder with a single join to invTypes/invGroups per
- *     source table. No Eloquent hydration of thousands of rows.
+ *   - Uses the query builder with one type-name join per source table. No
+ *     Eloquent hydration of thousands of rows.
  *   - Owner names are preloaded with two keyed lookups (character_infos,
  *     corporation_infos) and mapped in memory — NOT looked up per row.
  *     (Blueprint Manager's per-row CorporationAsset::first() in a .map() loop
@@ -80,8 +81,7 @@ class BlueprintRepository
             ->whereIn('character_id', $charIds)
             ->pluck('name', 'character_id');
 
-        return DB::table('character_blueprints as b')
-            ->leftJoin('invTypes as t', 't.typeID', '=', 'b.type_id')
+        return TypeNames::join(DB::table('character_blueprints as b'), 'b.type_id', 't')
             ->whereIn('b.character_id', $charIds)
             ->get([
                 'b.type_id',
@@ -91,8 +91,8 @@ class BlueprintRepository
                 'b.runs',
                 'b.quantity',
                 'b.location_id',
-                't.typeName as type_name',
-                't.groupID as group_id',
+                TypeNames::name('t', 'type_name'),
+                TypeNames::groupId('t', 'group_id'),
             ])
             ->map(function ($r) use ($names) {
                 return $this->normalize($r, 'character', $names[$r->owner_id] ?? ('Character #' . $r->owner_id));
@@ -124,8 +124,7 @@ class BlueprintRepository
             ->whereIn('corporation_id', $corpIds)
             ->pluck('name', 'corporation_id');
 
-        return DB::table('corporation_blueprints as b')
-            ->leftJoin('invTypes as t', 't.typeID', '=', 'b.type_id')
+        return TypeNames::join(DB::table('corporation_blueprints as b'), 'b.type_id', 't')
             ->whereIn('b.corporation_id', $corpIds)
             ->get([
                 'b.type_id',
@@ -135,8 +134,8 @@ class BlueprintRepository
                 'b.runs',
                 'b.quantity',
                 'b.location_id',
-                't.typeName as type_name',
-                't.groupID as group_id',
+                TypeNames::name('t', 'type_name'),
+                TypeNames::groupId('t', 'group_id'),
             ])
             ->map(function ($r) use ($names) {
                 return $this->normalize($r, 'corporation', $names[$r->owner_id] ?? ('Corporation #' . $r->owner_id));

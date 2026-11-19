@@ -69,7 +69,7 @@
                 </div>
                 <div class="card-body">
                     @if($formulas->isEmpty())
-                        <p class="im-text-muted">No reaction formulas available. Load the SDE industry tables first (see the notice above if shown).</p>
+                        <p class="im-text-muted">No reaction formulas available. They arrive with the static data import (see the notice above if shown).</p>
                     @else
                         <p class="im-text-muted">{{ number_format($formulas->count()) }} reaction formula(s). Click one to see its inputs, output, and cycle time.</p>
                         <div class="table-responsive">

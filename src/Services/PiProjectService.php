@@ -4,6 +4,7 @@ namespace IndustryManager\Services;
 
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use IndustryManager\Helpers\TypeNames;
 use IndustryManager\Models\PiProject;
 use IndustryManager\Models\PiProjectObjective;
 use IndustryManager\Models\PiProjectPlanet;
@@ -127,7 +128,7 @@ class PiProjectService
         $required = [];
         $objList = [];
         foreach ($objectives as $o) {
-            $name = DB::table('invTypes')->where('typeID', $o->type_id)->value('typeName') ?? ('Type #' . $o->type_id);
+            $name = TypeNames::nameOf((int) $o->type_id) ?? ('Type #' . $o->type_id);
             $objList[] = [
                 'id' => $o->id,
                 'type_id' => (int) $o->type_id,

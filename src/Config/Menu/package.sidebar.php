@@ -89,7 +89,7 @@ return [
             // Diagnostic page is intentionally NOT in the sidebar. Same
             // pattern as SM / MM / BB / Pings: reach via URL at
             // /industry-manager/diagnostic, admin-gated, used for
-            // troubleshooting + Sprint-0 attribute-ID discovery tool.
+            // troubleshooting the static data and the calculator.
             [
                 'name'  => 'Help & Documentation',
                 'label' => 'industry-manager::menu.help',

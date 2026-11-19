@@ -9,12 +9,12 @@ use IndustryManager\Helpers\IndustryActivity;
 use IndustryManager\Helpers\IndustryData;
 
 /**
- * ReactionService — browse list of reaction formulas (activityID 11).
+ * ReactionService — browse list of reaction formulas (activity 11).
  *
  * The per-formula breakdown (inputs / output / time / skills) reuses
  * ProductionCalculator::recipe($formulaTypeId, IndustryActivity::REACTIONS),
  * so there's a single recipe code path. This service only supplies the
- * searchable formula catalogue, cached per SDE version.
+ * searchable formula catalogue, cached per import.
  */
 class ReactionService
 {
@@ -29,17 +29,17 @@ class ReactionService
             return collect();
         }
 
-        $cached = Cache::remember('im:reaction_formulas:' . $this->sdeVersion(), self::TTL, function () {
+        $cached = Cache::remember('im:reaction_formulas:' . IndustryData::recipeVersion(), self::TTL, function () {
             return DB::table(IndustryData::TABLE_PRODUCTS . ' as p')
-                ->leftJoin('invTypes as ft', 'ft.typeID', '=', 'p.typeID')
-                ->leftJoin('invTypes as ot', 'ot.typeID', '=', 'p.productTypeID')
-                ->where('p.activityID', IndustryActivity::REACTIONS)
-                ->orderBy('ot.typeName')
+                ->leftJoin(IndustryData::TABLE_TYPES . ' as ft', 'ft.type_id', '=', 'p.blueprint_type_id')
+                ->leftJoin(IndustryData::TABLE_TYPES . ' as ot', 'ot.type_id', '=', 'p.product_type_id')
+                ->where('p.activity_id', IndustryActivity::REACTIONS)
+                ->orderBy('ot.name')
                 ->get([
-                    'p.typeID as formula_type_id',
-                    'ft.typeName as formula_name',
-                    'p.productTypeID as output_type_id',
-                    'ot.typeName as output_name',
+                    'p.blueprint_type_id as formula_type_id',
+                    'ft.name as formula_name',
+                    'p.product_type_id as output_type_id',
+                    'ot.name as output_name',
                     'p.quantity as output_qty',
                 ])
                 ->map(fn ($r) => [
@@ -53,16 +53,5 @@ class ReactionService
         });
 
         return collect($cached);
-    }
-
-    private function sdeVersion(): string
-    {
-        try {
-            $v = setting('installed_sde', true);
-
-            return $v ? (string) $v : 'unknown';
-        } catch (\Throwable $e) {
-            return 'unknown';
-        }
     }
 }

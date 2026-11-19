@@ -136,8 +136,8 @@ Route::group([
         'middleware' => 'can:industry-manager.view',
     ])->where(['id' => '[0-9]+', 'rowId' => '[0-9]+']);
 
-    // Diagnostic — admin-only, NOT in sidebar. URL-only access.
-    // Hosts the Sprint-0 attribute-ID discovery tool as its first tab.
+    // Diagnostic: admin-only and not in the sidebar, reached by URL or from
+    // the static data notice.
     Route::get('/diagnostic', [
         'as' => 'industry-manager.diagnostic',
         'uses' => 'IndustryManagerController@diagnostic',

@@ -1,6 +1,6 @@
 @extends('web::layouts.grids.12')
 
-@section('title', 'Structures — Industry Manager')
+@section('title', 'Structures | Industry Manager')
 @section('page_header', 'Industry Structures')
 
 @push('head')
@@ -11,20 +11,16 @@
 <div class="industry-manager-wrapper">
     <div class="industry-manager">
 
-        @if(!$rigsCalibrated && auth()->user() && auth()->user()->can('industry-manager.admin'))
-            <div class="im-sde-notice" style="border-left-color: var(--im-info); background-color: rgba(23,162,184,0.08); border-color: rgba(23,162,184,0.25);">
-                <h4 style="color: var(--im-info);"><i class="fas fa-screwdriver-wrench mr-2"></i> Rig bonus magnitudes not calibrated yet</h4>
-                <p>Structures and their fitted rigs are shown below, along with the security-class multiplier. The exact ME/TE/cost <strong>bonus percentages</strong> need the rig dogma attribute IDs, which differ per SDE version and aren't human-named in SeAT.</p>
-                <p class="im-text-muted">Admin: open <a href="{{ route('industry-manager.diagnostic') }}">Diagnostic &rarr; Attribute Discovery</a>, identify the ME/TE/cost attributes (Step 5), and they get wired into <code>RigAttributes</code>. Until then this page shows everything that's knowable without them.</p>
-            </div>
-        @endif
+        @unless($bonusesLoaded)
+            @include('industry-manager::_partials.sde_notice')
+        @endunless
 
         <div class="card card-dark">
             <div class="card-header">
                 <h3 class="card-title mb-0"><i class="fas fa-building mr-2"></i> Industry Structures</h3>
             </div>
             <div class="card-body">
-                <p class="im-text-muted">Your corporation's Engineering Complexes and Refineries, with fitted rigs. The security multiplier (high-sec 1.0&times; / low-sec 1.9&times; / null&amp;WH 2.1&times;) scales every rig's bonus.</p>
+                <p class="im-text-muted">Your corporation's Engineering Complexes and Refineries, with fitted rigs and what each saves where the structure stands. Rig bonuses scale with system security, and not every rig the same way: most engineering rigs are worth 1.9&times; in low-sec and 2.1&times; in null, reaction rigs 1.1&times; in null, and Thukker rigs pay off only in low-sec.</p>
 
                 @if($structures->isEmpty())
                     <div class="im-empty-state">
@@ -49,8 +45,11 @@
                                     @if($st['security'] !== null)
                                         <span class="im-sec im-sec-{{ \Illuminate\Support\Str::slug($st['security_class']) }}">{{ number_format($st['security'], 1) }} {{ $st['security_class'] }}</span>
                                     @endif
-                                    <span class="im-text-muted">rig &times;{{ $st['security_multiplier'] }}</span>
                                 </div>
+
+                                @foreach($st['bonuses'] as $b)
+                                    <div class="im-text-muted small">{{ $b['activity'] }}: {{ implode(', ', \IndustryManager\Helpers\Format::savings($b)) }}</div>
+                                @endforeach
 
                                 <div class="im-structure-rigs">
                                     <div class="im-result-label mb-1">Fitted rigs ({{ count($st['rigs']) }})</div>
@@ -59,13 +58,12 @@
                                     @else
                                         @foreach($st['rigs'] as $rig)
                                             <div class="im-rig-row">
-                                                <span class="im-rig-name">{{ $rig['name'] }}</span>
-                                                @if(isset($rig['me_bonus']) && $rig['me_bonus'] !== null)
-                                                    <span class="im-rig-bonus" title="Material Efficiency bonus (security-adjusted)">-{{ $rig['me_bonus'] }}% ME</span>
-                                                @endif
-                                                @if(isset($rig['te_bonus']) && $rig['te_bonus'] !== null)
-                                                    <span class="im-rig-bonus im-rig-te" title="Time Efficiency bonus (security-adjusted)">-{{ $rig['te_bonus'] }}% TE</span>
-                                                @endif
+                                                <span class="im-rig-name" title="{{ implode(', ', $rig['targets']) }}">{{ $rig['name'] }}</span>
+                                                @foreach($rig['bonuses'] as $b)
+                                                    @foreach(\IndustryManager\Helpers\Format::savings($b) as $kind => $text)
+                                                        <span class="im-rig-bonus {{ $kind === 'material' ? '' : 'im-rig-te' }}" title="{{ $b['activity'] }}, for this system's security">{{ $text }}</span>
+                                                    @endforeach
+                                                @endforeach
                                             </div>
                                         @endforeach
                                     @endif

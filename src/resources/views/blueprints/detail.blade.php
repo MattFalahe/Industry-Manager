@@ -16,7 +16,7 @@
             </div>
             <div class="card-body">
                 <p class="im-text-muted">{{ trans('industry-manager::common.coming_soon') }} (Sprint 1).</p>
-                <p class="im-text-muted">Will show: materials at applied ME, base + adjusted time, products per run, activity (manufacturing / invention / reaction / copy / research_me / research_te), and skill requirements. Pulled from <code>industryActivity*</code> SDE tables shipped by this plugin's own seeder.</p>
+                <p class="im-text-muted">Will show: materials at applied ME, base + adjusted time, products per run, activity (manufacturing / invention / reaction / copy / research_me / research_te), and skill requirements. Pulled from the static data Industry Manager imports from CCP.</p>
             </div>
         </div>
     </div>

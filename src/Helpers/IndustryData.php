@@ -6,72 +6,60 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * IndustryData — runtime guard + canonical table/constant registry for the
- * industry-recipe tables this plugin consumes.
+ * The plugin's static-data tables, and whether they hold anything yet.
  *
- * SDE IMPORT HAS BEEN REMOVED FOR NOW. Nothing currently populates these
- * tables; the consuming code (ProductionCalculator, PiSchematicService) reads
- * them when present. isInstalled()/isPiInstalled() therefore check for actual
- * ROWS, not just table existence — so whether the tables are absent OR present
- * but empty, every recipe-powered page degrades to a neutral "recipe data not
- * loaded" notice rather than 500 or a misleading "no recipe" everywhere.
- *
- * A direct importer into plugin-owned tables can be re-introduced later.
- *
- * No ESI. Reads SeAT's live synced tables + (when populated) these recipe tables.
+ * They are filled by industry-manager:sde-import from CCP's own export, never
+ * from SeAT's SDE tables. Until the first import lands they exist but are
+ * empty, so every recipe page checks for rows, not just for the table, and
+ * shows a "not loaded yet" notice instead of an empty result.
  */
 class IndustryData
 {
-    /**
-     * Flat recipe table names (SDE-canonical CamelCase so joins read naturally).
-     * Not currently populated — see class docblock.
-     */
-    public const TABLE_ACTIVITY = 'industryActivity';
-    public const TABLE_MATERIALS = 'industryActivityMaterials';
-    public const TABLE_PRODUCTS = 'industryActivityProducts';
-    public const TABLE_SKILLS = 'industryActivitySkills';
-    public const TABLE_PROBABILITIES = 'industryActivityProbabilities';
-    public const TABLE_BLUEPRINTS = 'industryBlueprints';
+    public const TABLE_CATEGORIES = 'industry_manager_sde_categories';
+    public const TABLE_GROUPS = 'industry_manager_sde_groups';
+    public const TABLE_TYPES = 'industry_manager_sde_types';
+    public const TABLE_BLUEPRINTS = 'industry_manager_sde_blueprints';
+    public const TABLE_ACTIVITIES = 'industry_manager_sde_blueprint_activities';
+    public const TABLE_MATERIALS = 'industry_manager_sde_blueprint_materials';
+    public const TABLE_PRODUCTS = 'industry_manager_sde_blueprint_products';
+    public const TABLE_SKILLS = 'industry_manager_sde_blueprint_skills';
+    public const TABLE_PI_SCHEMATICS = 'industry_manager_sde_pi_schematics';
+    public const TABLE_PI_TYPES = 'industry_manager_sde_pi_schematic_types';
+    public const TABLE_FILTERS = 'industry_manager_sde_filters';
+    public const TABLE_FILTER_TARGETS = 'industry_manager_sde_filter_targets';
+    public const TABLE_STRUCTURE_BONUSES = 'industry_manager_sde_structure_bonuses';
 
-    /** Planetary Industry schematic SDE (factory recipes). */
-    public const TABLE_PI_SCHEMATICS = 'planetSchematics';
-    public const TABLE_PI_TYPEMAP = 'planetSchematicsTypeMap';
+    public const TABLE_IMPORTS = 'industry_manager_sde_imports';
+    public const TABLE_STATE = 'industry_manager_sde_state';
 
-    /**
-     * The manufacturing/invention/reaction set registered with
-     * config('seat.sde.tables').
-     */
-    public const TABLES = [
-        self::TABLE_ACTIVITY,
+    /** Every table an import replaces, in the order it writes them. */
+    public const DATA_TABLES = [
+        self::TABLE_CATEGORIES,
+        self::TABLE_GROUPS,
+        self::TABLE_TYPES,
+        self::TABLE_BLUEPRINTS,
+        self::TABLE_ACTIVITIES,
         self::TABLE_MATERIALS,
         self::TABLE_PRODUCTS,
         self::TABLE_SKILLS,
-        self::TABLE_PROBABILITIES,
-        self::TABLE_BLUEPRINTS,
-    ];
-
-    /**
-     * The Planetary Industry set (registered separately so the PI page can be
-     * absent without affecting the core industry pages, and vice versa).
-     */
-    public const PI_TABLES = [
         self::TABLE_PI_SCHEMATICS,
-        self::TABLE_PI_TYPEMAP,
+        self::TABLE_PI_TYPES,
+        self::TABLE_FILTERS,
+        self::TABLE_FILTER_TARGETS,
+        self::TABLE_STRUCTURE_BONUSES,
     ];
 
     /**
-     * Per-request memos so repeated isInstalled() calls don't re-hit the
-     * schema inspector (which queries information_schema on MySQL).
+     * Pages ask several times per request, and each answer is a query, so the
+     * answers are kept for the rest of the request.
      */
     private static ?bool $installedMemo = null;
 
     private static ?bool $piInstalledMemo = null;
 
-    /**
-     * Is the manufacturing recipe data present AND populated? Checks the
-     * materials table exists and has at least one row, so an absent table or an
-     * empty (created-but-not-imported) table both read as "not loaded".
-     */
+    private static ?string $versionMemo = null;
+
+    /** Are the manufacturing, invention and reaction recipes loaded? */
     public static function isInstalled(): bool
     {
         if (self::$installedMemo !== null) {
@@ -80,7 +68,6 @@ class IndustryData
 
         try {
             self::$installedMemo = Schema::hasTable(self::TABLE_MATERIALS)
-                && Schema::hasTable(self::TABLE_PRODUCTS)
                 && DB::table(self::TABLE_MATERIALS)->exists();
         } catch (\Throwable $e) {
             self::$installedMemo = false;
@@ -90,10 +77,8 @@ class IndustryData
     }
 
     /**
-     * Is the Planetary Industry schematic data present AND populated? The live
-     * colony data (character_planet_*) is synced by SeAT core and read
-     * separately — this only gates the schematic recipe lookups (factory output
-     * names, the schematic tree).
+     * Are the planetary schematics loaded? Colonies themselves come from SeAT
+     * and show either way; this only gates the schematic lookups.
      */
     public static function isPiInstalled(): bool
     {
@@ -102,9 +87,8 @@ class IndustryData
         }
 
         try {
-            self::$piInstalledMemo = Schema::hasTable(self::TABLE_PI_SCHEMATICS)
-                && Schema::hasTable(self::TABLE_PI_TYPEMAP)
-                && DB::table(self::TABLE_PI_TYPEMAP)->exists();
+            self::$piInstalledMemo = Schema::hasTable(self::TABLE_PI_TYPES)
+                && DB::table(self::TABLE_PI_TYPES)->exists();
         } catch (\Throwable $e) {
             self::$piInstalledMemo = false;
         }
@@ -112,11 +96,6 @@ class IndustryData
         return self::$piInstalledMemo;
     }
 
-    /**
-     * Fine-grained presence check for an individual table, memo-free.
-     * Used by features that need an optional table (e.g. probabilities for
-     * invention) and want to degrade just that panel.
-     */
     public static function hasTable(string $table): bool
     {
         try {
@@ -126,33 +105,31 @@ class IndustryData
         }
     }
 
-    /**
-     * Reset the memo. Only needed in tests or right after a programmatic
-     * SDE import within the same process.
-     */
+    /** Forget the per-request answers, after an import in the same process. */
     public static function flush(): void
     {
         self::$installedMemo = null;
         self::$piInstalledMemo = null;
+        self::$versionMemo = null;
     }
 
     /**
-     * Cache-busting token for recipe caches. A future importer can stamp
-     * `industry_manager_sde_version` to invalidate every cached recipe on
-     * re-import; until then this falls back to the core SDE version, then a
-     * constant. (Kept now so the cache layer needs no change when import
-     * returns.)
+     * Part of every recipe cache key. It names the import, not just the build,
+     * so a forced re-import of the same build still drops the cached recipes.
      */
     public static function recipeVersion(): string
     {
-        try {
-            $v = setting('industry_manager_sde_version', true);
-            if ($v) {
-                return (string) $v;
-            }
-            $core = setting('installed_sde', true);
+        if (self::$versionMemo !== null) {
+            return self::$versionMemo;
+        }
 
-            return $core ? (string) $core : 'none';
+        try {
+            $last = DB::table(self::TABLE_IMPORTS)
+                ->where('status', 'success')
+                ->orderByDesc('id')
+                ->first(['id', 'build_number']);
+
+            return self::$versionMemo = $last ? ($last->build_number . '-' . $last->id) : 'none';
         } catch (\Throwable $e) {
             return 'none';
         }

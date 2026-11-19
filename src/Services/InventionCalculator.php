@@ -8,13 +8,13 @@ use IndustryManager\Helpers\IndustryActivity;
 use IndustryManager\Helpers\IndustryData;
 
 /**
- * InventionCalculator — reads the invention recipe (activityID 8) for a T1
+ * InventionCalculator — reads the invention recipe (activity 8) for a T1
  * blueprint: datacores, base success probability, invented T2 BPC + its base
  * run count, required skills, and time.
  *
  * Decryptor + skill modifiers are applied in the view (client-side) so the
  * user can compare options without round-trips; this service supplies the base
- * numbers. Cached per SDE version like the manufacturing recipes.
+ * numbers. Cached per import like the manufacturing recipes.
  */
 class InventionCalculator
 {
@@ -26,11 +26,7 @@ class InventionCalculator
             return null;
         }
 
-        if (! IndustryData::hasTable(IndustryData::TABLE_PROBABILITIES)) {
-            return null;
-        }
-
-        $cacheKey = 'im:invention:' . $this->sdeVersion() . ':' . $blueprintTypeId;
+        $cacheKey = 'im:invention:' . IndustryData::recipeVersion() . ':' . $blueprintTypeId;
 
         return Cache::remember($cacheKey, self::TTL, function () use ($blueprintTypeId) {
             return $this->build($blueprintTypeId);
@@ -42,63 +38,51 @@ class InventionCalculator
         $act = IndustryActivity::INVENTION;
 
         $datacores = DB::table(IndustryData::TABLE_MATERIALS . ' as m')
-            ->leftJoin('invTypes as t', 't.typeID', '=', 'm.materialTypeID')
-            ->where('m.typeID', $bp)
-            ->where('m.activityID', $act)
-            ->get(['m.materialTypeID', 'm.quantity', 't.typeName'])
+            ->leftJoin(IndustryData::TABLE_TYPES . ' as t', 't.type_id', '=', 'm.material_type_id')
+            ->where('m.blueprint_type_id', $bp)
+            ->where('m.activity_id', $act)
+            ->get(['m.material_type_id', 'm.quantity', 't.name'])
             ->map(fn ($r) => [
-                'type_id' => (int) $r->materialTypeID,
-                'name' => $r->typeName ?? ('Type #' . $r->materialTypeID),
+                'type_id' => (int) $r->material_type_id,
+                'name' => $r->name ?? ('Type #' . $r->material_type_id),
                 'quantity' => (int) $r->quantity,
             ])->all();
 
-        $products = DB::table(IndustryData::TABLE_PRODUCTS)
-            ->where('typeID', $bp)
-            ->where('activityID', $act)
-            ->get(['productTypeID', 'quantity']);
+        // Each outcome carries its own base chance (0..1).
+        $products = DB::table(IndustryData::TABLE_PRODUCTS . ' as p')
+            ->leftJoin(IndustryData::TABLE_TYPES . ' as t', 't.type_id', '=', 'p.product_type_id')
+            ->where('p.blueprint_type_id', $bp)
+            ->where('p.activity_id', $act)
+            ->get(['p.product_type_id', 'p.quantity', 'p.probability', 't.name']);
 
         if (empty($datacores) && $products->isEmpty()) {
             return null;
         }
 
-        // Probability per product (base success chance, 0..1).
-        $probRows = DB::table(IndustryData::TABLE_PROBABILITIES)
-            ->where('typeID', $bp)
-            ->where('activityID', $act)
-            ->pluck('probability', 'productTypeID');
-
-        // Resolve product (T2 BPC) names, and the item each BPC builds.
-        $productIds = $products->pluck('productTypeID')->all();
-        $names = DB::table('invTypes')->whereIn('typeID', $productIds)->pluck('typeName', 'typeID');
-
-        $outcomes = $products->map(function ($p) use ($probRows, $names) {
-            $pid = (int) $p->productTypeID;
-
-            return [
-                'product_type_id' => $pid,
-                'product_name' => $names[$pid] ?? ('Type #' . $pid),
-                'base_runs' => (int) $p->quantity,
-                'base_probability' => (float) ($probRows[$pid] ?? 0),
-            ];
-        })->all();
+        $outcomes = $products->map(fn ($p) => [
+            'product_type_id' => (int) $p->product_type_id,
+            'product_name' => $p->name ?? ('Type #' . $p->product_type_id),
+            'base_runs' => (int) $p->quantity,
+            'base_probability' => (float) ($p->probability ?? 0),
+        ])->all();
 
         $skills = DB::table(IndustryData::TABLE_SKILLS . ' as s')
-            ->leftJoin('invTypes as t', 't.typeID', '=', 's.skillID')
-            ->where('s.typeID', $bp)
-            ->where('s.activityID', $act)
-            ->get(['s.skillID', 's.level', 't.typeName'])
+            ->leftJoin(IndustryData::TABLE_TYPES . ' as t', 't.type_id', '=', 's.skill_type_id')
+            ->where('s.blueprint_type_id', $bp)
+            ->where('s.activity_id', $act)
+            ->get(['s.skill_type_id', 's.level', 't.name'])
             ->map(fn ($r) => [
-                'skill_id' => (int) $r->skillID,
-                'name' => $r->typeName ?? ('Skill #' . $r->skillID),
+                'skill_id' => (int) $r->skill_type_id,
+                'name' => $r->name ?? ('Skill #' . $r->skill_type_id),
                 'level' => (int) $r->level,
             ])->all();
 
-        $time = DB::table(IndustryData::TABLE_ACTIVITY)
-            ->where('typeID', $bp)
-            ->where('activityID', $act)
+        $time = DB::table(IndustryData::TABLE_ACTIVITIES)
+            ->where('blueprint_type_id', $bp)
+            ->where('activity_id', $act)
             ->value('time');
 
-        $bpName = DB::table('invTypes')->where('typeID', $bp)->value('typeName');
+        $bpName = DB::table(IndustryData::TABLE_TYPES)->where('type_id', $bp)->value('name');
 
         return [
             't1_blueprint_type_id' => $bp,
@@ -108,16 +92,5 @@ class InventionCalculator
             'skills' => $skills,
             'outcomes' => $outcomes,
         ];
-    }
-
-    private function sdeVersion(): string
-    {
-        try {
-            $v = setting('installed_sde', true);
-
-            return $v ? (string) $v : 'unknown';
-        } catch (\Throwable $e) {
-            return 'unknown';
-        }
     }
 }

@@ -6,6 +6,7 @@ use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use IndustryManager\Helpers\IndustryData;
+use IndustryManager\Helpers\TypeNames;
 
 /**
  * PlanetaryService — reads the user's planetary colonies, extractors,
@@ -18,7 +19,7 @@ use IndustryManager\Helpers\IndustryData;
  * "attention needed" panel.
  *
  * Planet/system names come from SeAT's post-explode `planets` + `solar_systems`
- * tables. Factory recipes come from the registered PI schematic SDE (guarded by
+ * tables. Factory recipes come from the plugin's imported schematics (guarded by
  * IndustryData::isPiInstalled()).
  */
 class PlanetaryService
@@ -99,19 +100,20 @@ class PlanetaryService
 
         $names = DB::table('character_infos')->whereIn('character_id', $ids)->pluck('name', 'character_id');
 
-        return DB::table('character_planet_extractors as e')
+        $query = DB::table('character_planet_extractors as e')
             ->join('character_planet_pins as p', function ($j) {
                 $j->on('p.character_id', '=', 'e.character_id')
                     ->on('p.planet_id', '=', 'e.planet_id')
                     ->on('p.pin_id', '=', 'e.pin_id');
-            })
-            ->leftJoin('invTypes as t', 't.typeID', '=', 'e.product_type_id')
+            });
+
+        return TypeNames::join($query, 'e.product_type_id', 't')
             ->leftJoin('planets as pl', 'pl.planet_id', '=', 'e.planet_id')
             ->whereIn('e.character_id', $ids)
             ->get([
                 'e.character_id', 'e.planet_id', 'e.product_type_id', 'e.cycle_time', 'e.qty_per_cycle',
                 'p.install_time', 'p.expiry_time',
-                't.typeName as product_name', 'pl.name as planet_name',
+                TypeNames::name('t', 'product_name'), 'pl.name as planet_name',
             ])
             ->map(function ($r) use ($names) {
                 $cycle = (int) $r->cycle_time;
@@ -225,16 +227,15 @@ class PlanetaryService
 
         $names = DB::table('character_infos')->whereIn('character_id', $ids)->pluck('name', 'character_id');
 
-        return DB::table('character_planet_contents as c')
-            ->leftJoin('invTypes as t', 't.typeID', '=', 'c.type_id')
+        return TypeNames::join(DB::table('character_planet_contents as c'), 'c.type_id', 't')
             ->leftJoin('planets as pl', 'pl.planet_id', '=', 'c.planet_id')
             ->whereIn('c.character_id', $ids)
             ->select(
                 'c.character_id', 'c.planet_id', 'c.type_id',
                 DB::raw('SUM(c.amount) as amount'),
-                't.typeName as type_name', 'pl.name as planet_name'
+                TypeNames::name('t', 'type_name'), 'pl.name as planet_name'
             )
-            ->groupBy('c.character_id', 'c.planet_id', 'c.type_id', 't.typeName', 'pl.name')
+            ->groupBy(array_merge(['c.character_id', 'c.planet_id', 'c.type_id'], TypeNames::nameColumns('t'), ['pl.name']))
             ->get()
             ->map(fn ($r) => [
                 'character_id' => (int) $r->character_id,
@@ -262,31 +263,31 @@ class PlanetaryService
         }
 
         $base = DB::table(IndustryData::TABLE_PI_SCHEMATICS)
-            ->whereIn('schematicID', $schIds)
-            ->get(['schematicID', 'schematicName', 'cycleTime']);
+            ->whereIn('schematic_id', $schIds)
+            ->get(['schematic_id', 'name', 'cycle_time']);
 
-        $outputs = DB::table(IndustryData::TABLE_PI_TYPEMAP . ' as m')
-            ->leftJoin('invTypes as t', 't.typeID', '=', 'm.typeID')
-            ->whereIn('m.schematicID', $schIds)
-            ->where('m.isInput', 0)
-            ->get(['m.schematicID', 'm.typeID', 'm.quantity', 't.typeName']);
+        $outputs = DB::table(IndustryData::TABLE_PI_TYPES . ' as m')
+            ->leftJoin(IndustryData::TABLE_TYPES . ' as t', 't.type_id', '=', 'm.type_id')
+            ->whereIn('m.schematic_id', $schIds)
+            ->where('m.is_input', false)
+            ->get(['m.schematic_id', 'm.type_id', 'm.quantity', 't.name']);
 
         $outMap = [];
         foreach ($outputs as $o) {
-            $outMap[(int) $o->schematicID] = [
-                'type_id' => (int) $o->typeID,
-                'name' => $o->typeName,
+            $outMap[(int) $o->schematic_id] = [
+                'type_id' => (int) $o->type_id,
+                'name' => $o->name,
                 'qty' => (int) $o->quantity,
             ];
         }
 
         $res = [];
         foreach ($base as $b) {
-            $sid = (int) $b->schematicID;
+            $sid = (int) $b->schematic_id;
             $o = $outMap[$sid] ?? null;
             $res[$sid] = [
-                'name' => $b->schematicName,
-                'cycle_time' => (int) $b->cycleTime,
+                'name' => $b->name,
+                'cycle_time' => (int) $b->cycle_time,
                 'output_type_id' => $o['type_id'] ?? null,
                 'output_name' => $o['name'] ?? null,
                 'output_qty' => $o['qty'] ?? null,
