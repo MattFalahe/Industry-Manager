@@ -15,8 +15,13 @@
             @include('industry-manager::_partials.sde_notice')
         @endunless
 
+        @if($sdeReady && $formula && !$recipe)
+            <div class="alert alert-warning">
+                No reaction formula found for type ID <code>{{ $formula }}</code>. Pick one from the list below.
+            </div>
+        @endif
+
         @if($recipe)
-            @php $runs = 1; @endphp
             <div class="card card-dark">
                 <div class="card-header d-flex justify-content-between align-items-center">
                     <h3 class="card-title mb-0"><i class="fas fa-atom mr-2"></i> {{ $productName ?? $recipe['blueprint_name'] }}</h3>

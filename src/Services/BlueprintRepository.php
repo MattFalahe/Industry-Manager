@@ -158,11 +158,22 @@ class BlueprintRepository
             'runs' => $runs,
             'is_bpo' => $runs === -1,
             'quantity' => (int) $r->quantity,
+            'units' => self::units((int) $r->quantity),
             'owner_id' => (int) $r->owner_id,
             'owner_name' => $ownerName,
             'owner_type' => $ownerType,
             'location_id' => (int) $r->location_id,
         ];
+    }
+
+    /**
+     * How many blueprints one row stands for. ESI marks a single original
+     * -1 and a copy -2; a positive quantity is a stack of untouched
+     * originals, one row for all of them.
+     */
+    public static function units(int $quantity): int
+    {
+        return $quantity > 0 ? $quantity : 1;
     }
 
     /**
@@ -182,9 +193,9 @@ class BlueprintRepository
                 'type_id' => $first['type_id'],
                 'type_name' => $first['type_name'],
                 'group_id' => $first['group_id'],
-                'total' => $group->count(),
-                'bpo_count' => $bpos->count(),
-                'bpc_count' => $bpcs->count(),
+                'total' => $group->sum('units'),
+                'bpo_count' => $bpos->sum('units'),
+                'bpc_count' => $bpcs->sum('units'),
                 'best_me' => $group->max('me'),
                 'best_te' => $group->max('te'),
                 'owners' => $group->pluck('owner_name')->unique()->values()->all(),

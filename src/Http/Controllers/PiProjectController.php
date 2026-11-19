@@ -5,6 +5,7 @@ namespace IndustryManager\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use IndustryManager\Services\PiProjectService;
+use IndustryManager\Services\PiSchematicService;
 
 /**
  * PiProjectController — account-level PI production projects.
@@ -36,7 +37,7 @@ class PiProjectController extends Controller
             ->with('success', 'Project created.');
     }
 
-    public function show(int $id, PiProjectService $svc, \IndustryManager\Services\PiSchematicService $schematics)
+    public function show(int $id, PiProjectService $svc, PiSchematicService $schematics)
     {
         $project = $svc->find($id);
         if (! $project) {
@@ -73,7 +74,7 @@ class PiProjectController extends Controller
 
         $data = $request->validate([
             'type_id' => 'required|integer|min:1',
-            'target_quantity' => 'required|integer|min:0',
+            'target_quantity' => 'required|integer|min:1|max:' . PiSchematicService::MAX_QUANTITY,
         ]);
 
         $svc->addObjective($project, (int) $data['type_id'], (int) $data['target_quantity']);

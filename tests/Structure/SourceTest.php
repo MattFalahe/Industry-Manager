@@ -336,6 +336,29 @@ class SourceTest extends TestCase
         }
     }
 
+    /** A download still going when the job's time runs out gets the worker killed, not the import failed. */
+    public function test_the_zip_download_gives_up_before_the_import_job_does(): void
+    {
+        preg_match('/public (?:int )?\$timeout = (\d+);/', file_get_contents(self::SRC . 'Jobs/ImportSdeJob.php'), $job);
+        $client = file_get_contents(self::SRC . 'Sde/CcpSdeClient.php');
+        $this->assertSame(1, preg_match('/function download\(.*?->timeout\((\d+)\)/s', $client, $download));
+
+        $this->assertLessThan((int) $job[1], (int) $download[1]);
+    }
+
+    /** An id too long for the controllers' int arguments must miss the route, not reach them. */
+    public function test_every_route_id_is_bounded(): void
+    {
+        $routes = file_get_contents(self::SRC . 'Http/routes.php');
+
+        preg_match_all('/\{(\w+)\}/', $routes, $params);
+        $this->assertNotEmpty($params[1]);
+        foreach (array_unique($params[1]) as $param) {
+            $this->assertMatchesRegularExpression("/'$param'\s*(?:=>|,)\s*'\[0-9\]\{1,(?:1[0-8]|[1-9])\}'/", $routes, "{$param} is not bounded");
+            $this->assertDoesNotMatchRegularExpression("/'$param'\s*(?:=>|,)\s*'\[0-9\]\+'/", $routes, "{$param} is unbounded somewhere");
+        }
+    }
+
     public function test_user_facing_text_has_no_em_dashes(): void
     {
         $paths = array_merge(self::files('.php', 'resources/lang/en'), self::files('.blade.php'));

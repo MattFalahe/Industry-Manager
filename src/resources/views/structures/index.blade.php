@@ -20,13 +20,13 @@
                 <h3 class="card-title mb-0"><i class="fas fa-building mr-2"></i> Industry Structures</h3>
             </div>
             <div class="card-body">
-                <p class="im-text-muted">Your corporation's Engineering Complexes and Refineries, with fitted rigs and what each saves where the structure stands. Rig bonuses scale with system security, and not every rig the same way: most engineering rigs are worth 1.9&times; in low-sec and 2.1&times; in null, reaction rigs 1.1&times; in null, and Thukker rigs pay off only in low-sec.</p>
+                <p class="im-text-muted">Your corporation's Engineering Complexes, Refineries and faction Fortizars, with fitted rigs and what each saves where the structure stands. Rig bonuses scale with system security, and not every rig the same way: most engineering rigs are worth 1.9&times; in low-sec and 2.1&times; in null, reaction rigs 1.1&times; in null, and Thukker rigs pay off only in low-sec.</p>
 
                 @if($structures->isEmpty())
                     <div class="im-empty-state">
                         <i class="fas fa-building"></i>
                         <p>No industry structures found for your corporations.</p>
-                        <p class="im-text-muted">Only Engineering Complexes (Raitaru/Azbel/Sotiyo) and Refineries (Athanor/Tatara) are shown. SeAT must have structure + asset data synced for your corp.</p>
+                        <p class="im-text-muted">Engineering Complexes (Raitaru, Azbel, Sotiyo), Refineries (Athanor, Tatara) and any structure with an industry bonus of its own, such as the 'Moreau', 'Draccous' and 'Horizon' Fortizars, are shown. SeAT must have structure and asset data synced for your corporation.</p>
                     </div>
                 @else
                     <div class="im-structure-grid">
@@ -37,7 +37,9 @@
                                         <span class="im-structure-name">{{ $st['name'] }}</span>
                                         <div class="im-structure-sub">{{ $st['type_name'] }} · {{ $st['class'] }}</div>
                                     </div>
-                                    <span class="im-badge im-badge-size">{{ $st['size'] }}</span>
+                                    @if($st['size'] !== null)
+                                        <span class="im-badge im-badge-size">{{ $st['size'] }}</span>
+                                    @endif
                                 </div>
 
                                 <div class="im-structure-meta">

@@ -27,7 +27,7 @@ Route::group([
         'as' => 'industry-manager.blueprint.detail',
         'uses' => 'IndustryManagerController@blueprintDetail',
         'middleware' => 'can:industry-manager.view',
-    ])->where('type_id', '[0-9]+');
+    ])->where('type_id', '[0-9]{1,10}');
 
     // Calculator
     Route::get('/calculator', [
@@ -94,7 +94,9 @@ Route::group([
         'middleware' => 'can:industry-manager.view',
     ]);
 
-    // PI Projects (account-level production planning, user-scoped)
+    // PI Projects (account-level production planning, user-scoped).
+    // Ids stop at 18 digits: a longer one doesn't fit the controllers' int
+    // arguments, so it has to miss the route rather than reach them.
     Route::get('/planetary/projects', [
         'as' => 'industry-manager.pi.projects.index',
         'uses' => 'PiProjectController@index',
@@ -109,32 +111,32 @@ Route::group([
         'as' => 'industry-manager.pi.projects.show',
         'uses' => 'PiProjectController@show',
         'middleware' => 'can:industry-manager.view',
-    ])->where('id', '[0-9]+');
+    ])->where('id', '[0-9]{1,18}');
     Route::post('/planetary/projects/{id}/delete', [
         'as' => 'industry-manager.pi.projects.destroy',
         'uses' => 'PiProjectController@destroy',
         'middleware' => 'can:industry-manager.view',
-    ])->where('id', '[0-9]+');
+    ])->where('id', '[0-9]{1,18}');
     Route::post('/planetary/projects/{id}/objectives', [
         'as' => 'industry-manager.pi.projects.objectives.add',
         'uses' => 'PiProjectController@addObjective',
         'middleware' => 'can:industry-manager.view',
-    ])->where('id', '[0-9]+');
+    ])->where('id', '[0-9]{1,18}');
     Route::post('/planetary/projects/{id}/objectives/{objectiveId}/delete', [
         'as' => 'industry-manager.pi.projects.objectives.remove',
         'uses' => 'PiProjectController@removeObjective',
         'middleware' => 'can:industry-manager.view',
-    ])->where(['id' => '[0-9]+', 'objectiveId' => '[0-9]+']);
+    ])->where(['id' => '[0-9]{1,18}', 'objectiveId' => '[0-9]{1,18}']);
     Route::post('/planetary/projects/{id}/planets', [
         'as' => 'industry-manager.pi.projects.planets.assign',
         'uses' => 'PiProjectController@assignPlanet',
         'middleware' => 'can:industry-manager.view',
-    ])->where('id', '[0-9]+');
+    ])->where('id', '[0-9]{1,18}');
     Route::post('/planetary/projects/{id}/planets/{rowId}/delete', [
         'as' => 'industry-manager.pi.projects.planets.unassign',
         'uses' => 'PiProjectController@unassignPlanet',
         'middleware' => 'can:industry-manager.view',
-    ])->where(['id' => '[0-9]+', 'rowId' => '[0-9]+']);
+    ])->where(['id' => '[0-9]{1,18}', 'rowId' => '[0-9]{1,18}']);
 
     // Diagnostic: admin-only and not in the sidebar, reached by URL or from
     // the static data notice.

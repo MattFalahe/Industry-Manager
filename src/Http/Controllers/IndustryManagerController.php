@@ -7,6 +7,7 @@ use Illuminate\Routing\Controller;
 use IndustryManager\Helpers\Decryptor;
 use IndustryManager\Helpers\IndustryActivity;
 use IndustryManager\Helpers\IndustryData;
+use IndustryManager\Helpers\QueryParam;
 use IndustryManager\Helpers\TypeNames;
 use IndustryManager\Services\BlueprintRepository;
 use IndustryManager\Services\CharacterResolver;
@@ -43,10 +44,10 @@ class IndustryManagerController extends Controller
 
         try {
             $rows = $blueprints->forUser();
-            $stats['total_blueprints'] = $rows->count();
+            $stats['total_blueprints'] = $rows->sum('units');
             $stats['blueprint_types'] = $rows->pluck('type_id')->unique()->count();
-            $stats['bpo_count'] = $rows->where('is_bpo', true)->count();
-            $stats['bpc_count'] = $rows->where('is_bpo', false)->count();
+            $stats['bpo_count'] = $rows->where('is_bpo', true)->sum('units');
+            $stats['bpc_count'] = $rows->where('is_bpo', false)->sum('units');
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\Log::warning('[Industry Manager] dashboard stats failed: ' . $e->getMessage());
         }
@@ -62,13 +63,14 @@ class IndustryManagerController extends Controller
     {
         $sdeReady = IndustryData::isInstalled();
 
-        $ownerType = $request->query('owner'); // 'character' | 'corporation' | null
+        $ownerType = $request->query('owner');
+        $ownerType = in_array($ownerType, ['character', 'corporation'], true) ? $ownerType : null;
         $grouped = collect();
         $flat = collect();
 
         try {
             $flat = $blueprints->forUser(array_filter([
-                'owner_type' => in_array($ownerType, ['character', 'corporation'], true) ? $ownerType : null,
+                'owner_type' => $ownerType,
             ]));
             $grouped = $blueprints->groupByType($flat);
         } catch (\Throwable $e) {
@@ -79,7 +81,7 @@ class IndustryManagerController extends Controller
             'sdeReady' => $sdeReady,
             'groups' => $grouped,
             'ownerFilter' => $ownerType,
-            'totalBlueprints' => $flat->count(),
+            'totalBlueprints' => $flat->sum('units'),
         ]);
     }
 
@@ -93,7 +95,7 @@ class IndustryManagerController extends Controller
     {
         $sdeReady = IndustryData::isInstalled();
 
-        $bp = $request->query('bp');
+        $bp = QueryParam::wholeNumber($request->query('bp'));
         $me = (int) $request->query('me', 0);
         $runs = (int) $request->query('runs', 1);
         $subMe = (int) $request->query('sub_me', 0);
@@ -109,8 +111,7 @@ class IndustryManagerController extends Controller
         $productName = null;
         $ownedMeOptions = [];
 
-        if ($sdeReady && $bp !== null && ctype_digit((string) $bp)) {
-            $bp = (int) $bp;
+        if ($sdeReady && $bp !== null) {
             $recipe = $calc->recipe($bp, $activity);
 
             if ($recipe) {
@@ -191,11 +192,11 @@ class IndustryManagerController extends Controller
     public function invention(Request $request, BlueprintRepository $blueprints, InventionCalculator $inv)
     {
         $sdeReady = IndustryData::isInstalled();
-        $bp = $request->query('bp');
+        $bp = QueryParam::wholeNumber($request->query('bp'));
         $data = null;
 
-        if ($sdeReady && $bp !== null && ctype_digit((string) $bp)) {
-            $data = $inv->invent((int) $bp);
+        if ($sdeReady && $bp !== null) {
+            $data = $inv->invent($bp);
         }
 
         $picker = collect();
@@ -220,12 +221,12 @@ class IndustryManagerController extends Controller
     public function reactions(Request $request, ReactionService $reactions, ProductionCalculator $calc)
     {
         $sdeReady = IndustryData::isInstalled();
-        $formula = $request->query('formula');
+        $formula = QueryParam::wholeNumber($request->query('formula'));
         $recipe = null;
         $productName = null;
 
-        if ($sdeReady && $formula !== null && ctype_digit((string) $formula)) {
-            $recipe = $calc->recipe((int) $formula, IndustryActivity::REACTIONS);
+        if ($sdeReady && $formula !== null) {
+            $recipe = $calc->recipe($formula, IndustryActivity::REACTIONS);
             if ($recipe && ! empty($recipe['product_type_id'])) {
                 $productName = TypeNames::nameOf((int) $recipe['product_type_id']);
             }
@@ -276,14 +277,12 @@ class IndustryManagerController extends Controller
         $imports = $status->recentImports();
 
         // --- Industry Trace ---
-        // A hand-made address can send a list here, and casting one to text is a 500.
-        $traceBp = $request->query('trace_bp');
-        $traceBp = is_string($traceBp) && ctype_digit($traceBp) ? $traceBp : null;
+        $traceBp = QueryParam::wholeNumber($request->query('trace_bp'));
         $traceMe = max(0, min(10, (int) $request->query('trace_me', 0)));
-        $traceRuns = max(1, (int) $request->query('trace_runs', 1));
+        $traceRuns = max(1, min(100000, (int) $request->query('trace_runs', 1)));
         $trace = null;
         if (IndustryData::isInstalled() && $traceBp !== null) {
-            $trace = $calc->trace((int) $traceBp, $traceMe, $traceRuns);
+            $trace = $calc->trace($traceBp, $traceMe, $traceRuns);
         }
 
         return view('industry-manager::diagnostic.index', [

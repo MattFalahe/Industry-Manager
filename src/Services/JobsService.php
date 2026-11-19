@@ -40,18 +40,63 @@ class JobsService
             $jobs = $jobs->merge($this->corporationJobs($corpIds));
         }
 
-        // Newest-ending first within in-progress; completed after.
-        $jobs = $jobs->sortBy('end_date')->values();
+        $now = time();
+        $jobs = collect(self::sort($jobs->map(fn ($job) => $job + [
+            'state' => self::state((string) $job['status'], $job['end_date'], $now),
+        ])->all()));
 
         $counts = [
-            'active' => $jobs->where('status', 'active')->count(),
-            'ready' => $jobs->where('status', 'ready')->count(),
-            'delivered' => $jobs->where('status', 'delivered')->count(),
-            'paused' => $jobs->where('status', 'paused')->count(),
+            'in_progress' => $jobs->where('state', 'in_progress')->count(),
+            'ready' => $jobs->where('state', 'ready')->count(),
+            'delivered' => $jobs->where('state', 'delivered')->count(),
+            'paused' => $jobs->where('state', 'paused')->count(),
             'total' => $jobs->count(),
         ];
 
         return ['jobs' => $jobs, 'counts' => $counts];
+    }
+
+    /**
+     * What the board calls a job. ESI keeps a finished job "active" until
+     * someone delivers it, so an active job past its end date is ready, not
+     * in progress.
+     */
+    public static function state(string $status, ?string $endDate, int $now): string
+    {
+        if ($status !== 'active') {
+            return $status;
+        }
+
+        $end = $endDate !== null ? strtotime($endDate . ' UTC') : false;
+
+        return $end !== false && $end <= $now ? 'ready' : 'in_progress';
+    }
+
+    /**
+     * Jobs still to deal with come first, soonest end at the top; history
+     * follows, newest first. SeAT keeps every job it has seen, so oldest
+     * first would open the board on months-old deliveries.
+     *
+     * @param  array[]  $jobs  each with 'state' and 'end_date'
+     * @return array[]
+     */
+    public static function sort(array $jobs): array
+    {
+        $rank = ['in_progress' => 0, 'ready' => 1, 'paused' => 2];
+
+        usort($jobs, function (array $a, array $b) use ($rank): int {
+            $ra = $rank[$a['state']] ?? 3;
+            $rb = $rank[$b['state']] ?? 3;
+            if ($ra !== $rb) {
+                return $ra <=> $rb;
+            }
+
+            return $ra < 3
+                ? strcmp((string) $a['end_date'], (string) $b['end_date'])
+                : strcmp((string) $b['end_date'], (string) $a['end_date']);
+        });
+
+        return $jobs;
     }
 
     private function characterJobs(array $charIds): Collection

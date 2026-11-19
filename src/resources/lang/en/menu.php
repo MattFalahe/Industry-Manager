@@ -6,7 +6,7 @@ return [
     'blueprints' => 'Blueprints',
     'calculator' => 'Calculator',
     'structures' => 'Structures',
-    'jobs' => 'Active Jobs',
+    'jobs' => 'Jobs',
     'invention' => 'Invention',
     'reactions' => 'Reactions',
     'pi_overview' => 'Planetary Industry',

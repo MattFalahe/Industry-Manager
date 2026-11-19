@@ -87,7 +87,7 @@ class PiProjectService
         PiProjectObjective::create([
             'project_id' => $project->id,
             'type_id' => $typeId,
-            'target_quantity' => max(0, $quantity),
+            'target_quantity' => max(1, min(PiSchematicService::MAX_QUANTITY, $quantity)),
         ]);
     }
 
@@ -136,7 +136,13 @@ class PiProjectService
                 'target' => (int) $o->target_quantity,
             ];
 
-            $tree = $this->schematics->tree((int) $o->type_id, $o->target_quantity ?: null);
+            // tree() reads a missing quantity as one cycle's output, which
+            // would invent a requirement for an objective nobody set.
+            if ((int) $o->target_quantity < 1) {
+                continue;
+            }
+
+            $tree = $this->schematics->tree((int) $o->type_id, (int) $o->target_quantity);
             if ($tree) {
                 $this->flatten($tree['root'], $required);
             } else {

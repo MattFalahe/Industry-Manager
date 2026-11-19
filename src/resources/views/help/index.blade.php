@@ -28,9 +28,9 @@
                     <li><strong>Blueprint Library</strong> — your characters' and corporations' blueprints, grouped by type, with originals/copies and best ME/TE.</li>
                     <li><strong>Production Calculator</strong> — pick a blueprint, set ME and runs, and get the exact material list plus a full recursive build tree down to base materials. The "Base Materials" panel is your shopping list.</li>
                     <li><strong>Production Tree</strong> — expand/collapse each buildable sub-component to see the whole manufacturing chain.</li>
-                    <li><strong>Structures</strong> — your corporation's Engineering Complexes and Refineries, their fitted rigs, and the material, time and cost bonuses each one gives at the security of the system it stands in.</li>
+                    <li><strong>Structures</strong> — your corporation's Engineering Complexes, Refineries and faction Fortizars, their fitted rigs, and the material, time and cost bonuses each one gives at the security of the system it stands in.</li>
                     <li><strong>Invention &amp; Reactions</strong> — T2 invention chances and the datacores each attempt needs, and reaction formulas.</li>
-                    <li><strong>Active Jobs</strong> and <strong>Planetary Industry</strong> — your industry jobs, colonies, extractors, schematics and PI projects.</li>
+                    <li><strong>Jobs</strong> and <strong>Planetary Industry</strong> — your industry jobs (running and ready ones first, then history), colonies, extractors, schematics and PI projects.</li>
                 </ul>
 
                 <h4>How material quantities are calculated</h4>

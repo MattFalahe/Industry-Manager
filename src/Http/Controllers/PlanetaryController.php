@@ -5,6 +5,7 @@ namespace IndustryManager\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use IndustryManager\Helpers\IndustryData;
+use IndustryManager\Helpers\QueryParam;
 use IndustryManager\Services\PiSchematicService;
 use IndustryManager\Services\PlanetaryService;
 
@@ -48,16 +49,16 @@ class PlanetaryController extends Controller
     {
         $piReady = IndustryData::isPiInstalled();
 
-        $out = $request->query('out');
-        $qty = (int) $request->query('qty', 0);
+        $out = QueryParam::wholeNumber($request->query('out'));
+        $qty = QueryParam::wholeNumber($request->query('qty'));
+        $qty = $qty !== null && $qty > 0 ? min($qty, PiSchematicService::MAX_QUANTITY) : null;
         $tree = null;
         $recipe = null;
 
-        if ($piReady && $out !== null && ctype_digit((string) $out)) {
-            $out = (int) $out;
+        if ($piReady && $out !== null) {
             $recipe = $svc->recipeForOutput($out);
             if ($recipe) {
-                $tree = $svc->tree($out, $qty > 0 ? $qty : null);
+                $tree = $svc->tree($out, $qty);
             }
         }
 

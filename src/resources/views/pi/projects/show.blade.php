@@ -46,7 +46,13 @@
                                     @foreach($objectives as $o)
                                         <tr>
                                             <td>{{ $o['name'] }}</td>
-                                            <td class="text-right">{{ number_format($o['target']) }}</td>
+                                            <td class="text-right">
+                                                @if($o['target'] > 0)
+                                                    {{ number_format($o['target']) }}
+                                                @else
+                                                    <span class="im-text-muted">no target</span>
+                                                @endif
+                                            </td>
                                             <td class="text-right">
                                                 <form method="POST" action="{{ route('industry-manager.pi.projects.objectives.remove', ['id' => $project->id, 'objectiveId' => $o['id']]) }}" onsubmit="return confirm('Remove objective?');">
                                                     @csrf
@@ -72,7 +78,7 @@
                             </div>
                             <div class="form-group col-3 mb-1">
                                 <label class="im-text-muted">Target</label>
-                                <input type="number" name="target_quantity" class="form-control" min="0" value="0" required>
+                                <input type="number" name="target_quantity" class="form-control" min="1" max="{{ \IndustryManager\Services\PiSchematicService::MAX_QUANTITY }}" step="1" value="{{ old('target_quantity') }}" required>
                             </div>
                             <div class="form-group col-2 mb-1">
                                 <button class="btn btn-im-primary btn-block"><i class="fas fa-plus"></i></button>

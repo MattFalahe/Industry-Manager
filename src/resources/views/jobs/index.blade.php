@@ -1,7 +1,7 @@
 @extends('web::layouts.grids.12')
 
 @section('title', 'Jobs — Industry Manager')
-@section('page_header', 'Active Industry Jobs')
+@section('page_header', 'Industry Jobs')
 
 @push('head')
 <link rel="stylesheet" href="{{ asset('vendor/industry-manager/css/industry-manager.css') }}?v=4">
@@ -15,12 +15,12 @@
             <div class="col-md-3 col-6">
                 <div class="im-stat-card im-stat-mini">
                     <div class="im-stat-label">In Progress</div>
-                    <div class="im-stat-value">{{ number_format($counts['active']) }}</div>
+                    <div class="im-stat-value">{{ number_format($counts['in_progress']) }}</div>
                 </div>
             </div>
             <div class="col-md-3 col-6">
                 <div class="im-stat-card im-stat-mini">
-                    <div class="im-stat-label">Ready</div>
+                    <div class="im-stat-label">Ready to Deliver</div>
                     <div class="im-stat-value im-text-ready">{{ number_format($counts['ready']) }}</div>
                 </div>
             </div>
@@ -32,7 +32,7 @@
             </div>
             <div class="col-md-3 col-6">
                 <div class="im-stat-card im-stat-mini">
-                    <div class="im-stat-label">Recent Delivered</div>
+                    <div class="im-stat-label">Delivered</div>
                     <div class="im-stat-value im-text-muted">{{ number_format($counts['delivered']) }}</div>
                 </div>
             </div>
@@ -77,10 +77,10 @@
                                         <td class="im-text-muted">{{ $job['installer_name'] }}</td>
                                         <td class="im-text-muted">{{ $job['facility_name'] ?? '—' }}</td>
                                         <td class="text-center">
-                                            <span class="im-badge im-status-{{ $job['status'] }}">{{ ucfirst($job['status']) }}</span>
+                                            <span class="im-badge im-status-{{ $job['state'] === 'in_progress' ? 'active' : $job['state'] }}">{{ $job['state'] === 'in_progress' ? 'In progress' : ucfirst($job['state']) }}</span>
                                         </td>
                                         <td data-order="{{ $job['end_date'] }}">
-                                            <span class="im-eta" data-end="{{ $job['end_date'] }}" data-status="{{ $job['status'] }}">{{ $job['end_date'] }}</span>
+                                            <span class="im-eta" data-end="{{ $job['end_date'] }}" data-state="{{ $job['state'] }}">{{ $job['end_date'] }}</span>
                                         </td>
                                     </tr>
                                 @endforeach
@@ -124,11 +124,11 @@
             var now = Date.now();
             document.querySelectorAll('.im-eta').forEach(function (el) {
                 var end = parseEve(el.getAttribute('data-end'));
-                var status = el.getAttribute('data-status');
+                var state = el.getAttribute('data-state');
                 if (!end) { el.textContent = '—'; return; }
                 var local = end.toLocaleString();
-                if (status === 'active') {
-                    var remaining = fmtRemaining(end.getTime() - now);
+                if (state === 'in_progress' || state === 'ready') {
+                    var remaining = state === 'in_progress' ? fmtRemaining(end.getTime() - now) : null;
                     if (remaining) {
                         el.innerHTML = '<span class="im-eta-remaining">' + remaining + '</span> <span class="im-eta-local">' + local + '</span>';
                     } else {
@@ -145,7 +145,8 @@
 
         $(function () {
             if ($.fn.DataTable && document.getElementById('im-jobs-table')) {
-                $('#im-jobs-table').DataTable({ order: [[6, 'asc']], pageLength: 25 });
+                // Keep the server's order: jobs still to deal with first, history after.
+                $('#im-jobs-table').DataTable({ order: [], pageLength: 25 });
             }
         });
     })();

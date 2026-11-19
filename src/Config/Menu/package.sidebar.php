@@ -38,7 +38,7 @@ return [
                 'permission' => 'industry-manager.view',
             ],
             [
-                'name'  => 'Active Jobs',
+                'name'  => 'Jobs',
                 'label' => 'industry-manager::menu.jobs',
                 'icon'  => 'fas fa-cogs',
                 'route' => 'industry-manager.jobs',

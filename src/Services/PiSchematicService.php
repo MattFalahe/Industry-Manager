@@ -23,6 +23,13 @@ class PiSchematicService
 
     private const MAX_DEPTH = 6;
 
+    /**
+     * Largest quantity a tree is built for. A billion of any P4 still keeps
+     * every P0 total far inside a 64-bit int; an unbounded one overflows to
+     * a float halfway down the tree.
+     */
+    public const MAX_QUANTITY = 1000000000;
+
     /** Per-request memo of the output->schematic map. */
     private static ?array $outputMapMemo = null;
 
@@ -94,7 +101,7 @@ class PiSchematicService
 
         $quantity = $quantity ?? ($recipe['output']['qty'] ?? 1);
         $base = [];
-        $root = $this->expand($outputTypeId, max(1, $quantity), 0, [], $base);
+        $root = $this->expand($outputTypeId, min(self::MAX_QUANTITY, max(1, $quantity)), 0, [], $base);
 
         $baseList = array_values($base);
         usort($baseList, fn ($a, $b) => strcmp($a['name'], $b['name']));
@@ -181,15 +188,19 @@ class PiSchematicService
         ];
     }
 
-    private function expand(int $typeId, int $quantity, int $depth, array $path, array &$base): array
+    /**
+     * @param  array|null  $input  the parent recipe's input entry for this type.
+     *         Nothing makes a P0, so its name and tier only exist there.
+     */
+    private function expand(int $typeId, int $quantity, int $depth, array $path, array &$base, ?array $input = null): array
     {
         $recipe = $this->recipeForOutput($typeId);
         $isCycle = in_array($typeId, $path, true);
 
         // Leaf: no schematic produces this (raw P0), or depth/cycle guard.
         if (! $recipe || $isCycle || $depth >= self::MAX_DEPTH) {
-            $name = $recipe['output']['name'] ?? $this->typeName($typeId);
-            $tier = $recipe['output']['tier'] ?? null;
+            $name = $recipe['output']['name'] ?? $input['name'] ?? $this->typeName($typeId);
+            $tier = $recipe['output']['tier'] ?? $input['tier'] ?? null;
             if (! isset($base[$typeId])) {
                 $base[$typeId] = ['type_id' => $typeId, 'name' => $name, 'tier' => $tier, 'quantity' => 0];
             }
@@ -212,13 +223,13 @@ class PiSchematicService
         $children = [];
         foreach ($recipe['inputs'] as $in) {
             $needed = $cycles * $in['qty'];
-            $children[] = $this->expand($in['type_id'], $needed, $depth + 1, $childPath, $base);
+            $children[] = $this->expand($in['type_id'], $needed, $depth + 1, $childPath, $base, $in);
         }
 
         return [
             'type_id' => $typeId,
-            'name' => $recipe['output']['name'] ?? $this->typeName($typeId),
-            'tier' => $recipe['output']['tier'] ?? null,
+            'name' => $recipe['output']['name'] ?? $input['name'] ?? $this->typeName($typeId),
+            'tier' => $recipe['output']['tier'] ?? $input['tier'] ?? null,
             'quantity' => $quantity,
             'cycles' => $cycles,
             'cycle_time' => $recipe['cycle_time'],

@@ -45,11 +45,15 @@ class CcpSdeClient
         return self::parseChanges($response->throw()->body());
     }
 
-    /** Streams the build's zip to $path, so it never sits in memory. */
+    /**
+     * Streams the build's zip to $path, so it never sits in memory. The
+     * timeout stays under the import job's own, so a slow link fails the
+     * import cleanly instead of getting the worker killed mid-download.
+     */
     public function download(int $build, string $path): void
     {
         Http::withHeaders(['User-Agent' => self::USER_AGENT])
-            ->timeout(600)
+            ->timeout(480)
             ->sink($path)
             ->get(self::zipUrl($build))
             ->throw();

@@ -25,6 +25,21 @@
                     <a href="{{ route('industry-manager.pi.schematics') }}" class="im-mini-btn"><i class="fas fa-arrow-left mr-1"></i> All schematics</a>
                 </div>
                 <div class="card-body">
+                    <form method="GET" action="{{ route('industry-manager.pi.schematics') }}" class="im-calc-form">
+                        <input type="hidden" name="out" value="{{ $tree['root']['type_id'] }}">
+                        <div class="form-row align-items-end">
+                            <div class="form-group col-md-3">
+                                <label for="im-pi-qty">Quantity to make</label>
+                                <input type="number" id="im-pi-qty" name="qty" class="form-control" value="{{ $tree['root']['quantity'] }}" min="1" max="{{ \IndustryManager\Services\PiSchematicService::MAX_QUANTITY }}" step="1">
+                            </div>
+                            <div class="form-group col-md-2">
+                                <button type="submit" class="btn btn-im-primary btn-block">
+                                    <i class="fas fa-sitemap mr-1"></i> Recalculate
+                                </button>
+                            </div>
+                        </div>
+                    </form>
+
                     <div class="im-result-grid mb-3">
                         <div class="im-result-stat"><div class="im-result-label">Output / cycle</div><div class="im-result-value">{{ number_format($recipe['output']['qty'] ?? 0) }}</div></div>
                         <div class="im-result-stat"><div class="im-result-label">Cycle time</div><div class="im-result-value">{{ \IndustryManager\Helpers\Format::duration($recipe['cycle_time'] ?? 0) }}</div></div>
@@ -67,7 +82,7 @@
                 <div class="card-header"><h3 class="card-title mb-0"><i class="fas fa-sitemap mr-2"></i> PI Schematics</h3></div>
                 <div class="card-body">
                     @if(!$piReady)
-                        <p class="im-text-muted">PI schematic data isn't loaded in this build, so there's nothing to browse here yet. Your planetary colonies, extractors and factories still appear under <a href="{{ route('industry-manager.pi.overview') }}">Planetary Industry</a>.</p>
+                        <p class="im-text-muted">PI schematic data isn't imported yet, so there's nothing to browse here. Your planetary colonies, extractors and factories still appear under <a href="{{ route('industry-manager.pi.overview') }}">Planetary Industry</a>.</p>
                     @elseif($schematics->isEmpty())
                         <p class="im-text-muted">No schematics found.</p>
                     @else

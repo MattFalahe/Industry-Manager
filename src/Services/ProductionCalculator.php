@@ -75,17 +75,48 @@ class ProductionCalculator
             return self::$buildableMapMemo[$activityId] = [];
         }
 
-        $cacheKey = 'im:buildable_map:' . $this->sdeVersion() . ':' . $activityId;
+        // v2: the map now prefers published blueprints. Recipes carry the
+        // pick as buildable_blueprint, so their key moved with it.
+        $cacheKey = 'im:buildable_map:v2:' . $this->sdeVersion() . ':' . $activityId;
 
         $map = Cache::remember($cacheKey, self::RECIPE_TTL, function () use ($activityId) {
-            return DB::table(IndustryData::TABLE_PRODUCTS)
-                ->where('activity_id', $activityId)
-                ->pluck('blueprint_type_id', 'product_type_id')   // key = product, value = blueprint
-                ->map(fn ($v) => (int) $v)
-                ->toArray();
+            $rows = DB::table(IndustryData::TABLE_PRODUCTS . ' as p')
+                ->leftJoin(IndustryData::TABLE_TYPES . ' as t', 't.type_id', '=', 'p.blueprint_type_id')
+                ->where('p.activity_id', $activityId)
+                ->get(['p.product_type_id', 'p.blueprint_type_id', 't.published'])
+                ->map(fn ($r) => [(int) $r->product_type_id, (int) $r->blueprint_type_id, (bool) $r->published])
+                ->all();
+
+            return self::pickBlueprints($rows);
         });
 
         return self::$buildableMapMemo[$activityId] = $map;
+    }
+
+    /**
+     * One blueprint per product. A few products have a second, unpublished
+     * blueprint that CCP keeps for testing; a tree must never send someone to
+     * build from one of those. Ties go to the lowest id so the pick doesn't
+     * depend on row order.
+     *
+     * @param  array<int,array{0:int,1:int,2:bool}>  $rows  [product, blueprint, published]
+     * @return array<int,int>  product => blueprint
+     */
+    public static function pickBlueprints(array $rows): array
+    {
+        $map = [];
+        $published = [];
+
+        foreach ($rows as [$product, $blueprint, $isPublished]) {
+            if (! isset($map[$product])
+                || ($isPublished && ! $published[$product])
+                || ($isPublished === $published[$product] && $blueprint < $map[$product])) {
+                $map[$product] = $blueprint;
+                $published[$product] = $isPublished;
+            }
+        }
+
+        return $map;
     }
 
     /**
@@ -99,7 +130,7 @@ class ProductionCalculator
             return null;
         }
 
-        $cacheKey = 'im:recipe:' . $this->sdeVersion() . ':' . $activityId . ':' . $blueprintTypeId;
+        $cacheKey = 'im:recipe:v2:' . $this->sdeVersion() . ':' . $activityId . ':' . $blueprintTypeId;
 
         return Cache::remember($cacheKey, self::RECIPE_TTL, function () use ($blueprintTypeId, $activityId) {
             return $this->buildRecipe($blueprintTypeId, $activityId);
