@@ -1,0 +1,9 @@
+{
+    "plugin": "industry-manager",
+    "manager_core": { "relation": "none" },
+    "migration_identifier": "industry_manager",
+    "publishes": [],
+    "subscribes": [],
+    "capabilities": { "provides": [], "calls": [] },
+    "routes": { "serves": [], "uses": [] }
+}
