@@ -44,6 +44,10 @@ class CreateIndustryManagerSdeTables extends Migration
                 $table->unsignedInteger('meta_group_id')->nullable();
                 $table->boolean('published')->default(false);
                 $table->double('volume')->nullable();
+                // What the type takes up packaged: a ship is ten or more times
+                // smaller than assembled. Buyback Manager reads this column for
+                // its haul fees, so it keeps its name.
+                $table->double('packaged_volume')->nullable();
                 $table->unsignedInteger('portion_size')->nullable();
 
                 $table->index('group_id', 'im_sde_types_group');

@@ -61,8 +61,25 @@ class SdeRowsTest extends TestCase
             'meta_group_id' => null,
             'published' => true,
             'volume' => 8000.0,
+            'packaged_volume' => 8000.0,
             'portion_size' => 1,
         ], $row);
+    }
+
+    public function test_a_ship_keeps_its_packaged_volume_beside_its_assembled_one(): void
+    {
+        $row = SdeRows::type(self::record('types', 621), [26 => 6]);
+
+        $this->assertSame(92000.0, $row['volume']);
+        $this->assertSame(10000.0, $row['packaged_volume']);
+    }
+
+    public function test_a_type_ccp_gives_no_packaged_volume_has_none(): void
+    {
+        $record = self::record('types', 35825);
+        unset($record['packagedVolume']);
+
+        $this->assertNull(SdeRows::type($record, [1404 => 65])['packaged_volume']);
     }
 
     public function test_a_type_in_a_group_ccp_does_not_list_has_no_category(): void

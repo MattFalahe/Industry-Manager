@@ -35,12 +35,12 @@ class ExportFixture
                 ['_key' => 1816, 'categoryID' => 66, 'name' => ['en' => 'Structure Engineering Rig M - Equipment ME'], 'published' => true],
             ],
             'types' => [
-                ['_key' => 34, 'groupID' => 18, 'marketGroupID' => 1857, 'name' => ['en' => 'Tritanium'], 'portionSize' => 1, 'published' => true, 'volume' => 0.01],
-                ['_key' => 35, 'groupID' => 18, 'marketGroupID' => 1857, 'name' => ['en' => 'Pyerite'], 'portionSize' => 1, 'published' => true, 'volume' => 0.01],
-                ['_key' => 621, 'groupID' => 26, 'marketGroupID' => 74, 'metaGroupID' => 1, 'name' => ['en' => 'Caracal'], 'portionSize' => 1, 'published' => true, 'volume' => 92000],
-                ['_key' => 687, 'groupID' => 106, 'marketGroupID' => 275, 'name' => ['en' => 'Caracal Blueprint'], 'portionSize' => 1, 'published' => true, 'volume' => 0.01],
-                ['_key' => 35825, 'groupID' => 1404, 'marketGroupID' => 2324, 'name' => ['en' => 'Raitaru'], 'portionSize' => 1, 'published' => true, 'volume' => 8000],
-                ['_key' => 43920, 'groupID' => 1816, 'marketGroupID' => 2347, 'metaGroupID' => 54, 'name' => ['en' => 'Standup M-Set Equipment Manufacturing Material Efficiency I'], 'portionSize' => 1, 'published' => true, 'volume' => 10],
+                ['_key' => 34, 'groupID' => 18, 'marketGroupID' => 1857, 'name' => ['en' => 'Tritanium'], 'portionSize' => 1, 'published' => true, 'volume' => 0.01, 'packagedVolume' => 0.01],
+                ['_key' => 35, 'groupID' => 18, 'marketGroupID' => 1857, 'name' => ['en' => 'Pyerite'], 'portionSize' => 1, 'published' => true, 'volume' => 0.01, 'packagedVolume' => 0.01],
+                ['_key' => 621, 'groupID' => 26, 'marketGroupID' => 74, 'metaGroupID' => 1, 'name' => ['en' => 'Caracal'], 'portionSize' => 1, 'published' => true, 'volume' => 92000, 'packagedVolume' => 10000],
+                ['_key' => 687, 'groupID' => 106, 'marketGroupID' => 275, 'name' => ['en' => 'Caracal Blueprint'], 'portionSize' => 1, 'published' => true, 'volume' => 0.01, 'packagedVolume' => 0.01],
+                ['_key' => 35825, 'groupID' => 1404, 'marketGroupID' => 2324, 'name' => ['en' => 'Raitaru'], 'portionSize' => 1, 'published' => true, 'volume' => 8000, 'packagedVolume' => 8000],
+                ['_key' => 43920, 'groupID' => 1816, 'marketGroupID' => 2347, 'metaGroupID' => 54, 'name' => ['en' => 'Standup M-Set Equipment Manufacturing Material Efficiency I'], 'portionSize' => 1, 'published' => true, 'volume' => 10, 'packagedVolume' => 10],
             ],
             'blueprints' => [
                 [

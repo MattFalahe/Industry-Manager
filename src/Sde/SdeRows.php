@@ -95,6 +95,7 @@ class SdeRows
             'meta_group_id' => isset($d['metaGroupID']) ? (int) $d['metaGroupID'] : null,
             'published' => ! empty($d['published']),
             'volume' => isset($d['volume']) ? (float) $d['volume'] : null,
+            'packaged_volume' => isset($d['packagedVolume']) ? (float) $d['packagedVolume'] : null,
             'portion_size' => isset($d['portionSize']) ? (int) $d['portionSize'] : null,
         ];
     }
