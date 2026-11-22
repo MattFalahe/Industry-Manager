@@ -45,8 +45,7 @@ class CreateIndustryManagerSdeTables extends Migration
                 $table->boolean('published')->default(false);
                 $table->double('volume')->nullable();
                 // What the type takes up packaged: a ship is ten or more times
-                // smaller than assembled. Buyback Manager reads this column for
-                // its haul fees, so it keeps its name.
+                // smaller than assembled.
                 $table->double('packaged_volume')->nullable();
                 $table->unsignedInteger('portion_size')->nullable();
 
