@@ -22,6 +22,6 @@
     @endisset
     <span><i class="fas fa-user mr-1"></i><strong>Skills:</strong> {{ $characterName ?? 'none (no character)' }}</span>
     <span><strong>Components:</strong> ME {{ $setup['component_me'] }} / TE {{ $setup['component_te'] }}</span>
-    <span><i class="fas fa-boxes-stacked mr-1"></i><strong>Stock:</strong> {{ $stockText }}</span>
-    <a href="{{ route('industry-manager.setup') }}" class="im-mini-btn"><i class="fas fa-sliders"></i> Change setup</a>
+    <span><i class="fas fa-boxes mr-1"></i><strong>Stock:</strong> {{ $stockText }}</span>
+    <a href="{{ route('industry-manager.setup') }}" class="im-mini-btn"><i class="fas fa-sliders-h"></i> Change setup</a>
 </div>

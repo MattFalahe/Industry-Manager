@@ -40,7 +40,7 @@ return [
             [
                 'name'  => 'Setup',
                 'label' => 'industry-manager::menu.setup',
-                'icon'  => 'fas fa-sliders',
+                'icon'  => 'fas fa-sliders-h',
                 'route' => 'industry-manager.setup',
                 'permission' => 'industry-manager.calculate',
             ],

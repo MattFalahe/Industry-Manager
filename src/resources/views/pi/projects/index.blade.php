@@ -12,7 +12,7 @@
     <div class="industry-manager im-pi">
 
         @if(session('success'))
-            <div class="alert im-inline-alert alert-mc-success"><i class="fas fa-circle-check mr-2"></i>{{ session('success') }}</div>
+            <div class="alert im-inline-alert alert-mc-success"><i class="fas fa-check-circle mr-2"></i>{{ session('success') }}</div>
         @endif
 
         <div class="row">

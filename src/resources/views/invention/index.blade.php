@@ -133,7 +133,7 @@
                                 </div>
                             @endforeach
 
-                            <p class="im-text-muted mt-2"><i class="fas fa-circle-info mr-1"></i> ME/TE shown are the invented copy's values (base ME {{ $baseMe }} / TE {{ $baseTe }} plus decryptor). Datacore/decryptor ISK cost arrives in v1.1.</p>
+                            <p class="im-text-muted mt-2"><i class="fas fa-info-circle mr-1"></i> ME/TE shown are the invented copy's values (base ME {{ $baseMe }} / TE {{ $baseTe }} plus decryptor). Datacore/decryptor ISK cost arrives in v1.1.</p>
                         </div>
                     </div>
                 </div>

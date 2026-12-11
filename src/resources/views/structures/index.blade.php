@@ -43,7 +43,7 @@
                                 </div>
 
                                 <div class="im-structure-meta">
-                                    <span><i class="fas fa-location-dot mr-1"></i>{{ $st['system_name'] }}</span>
+                                    <span><i class="fas fa-map-marker-alt mr-1"></i>{{ $st['system_name'] }}</span>
                                     @if($st['security'] !== null)
                                         <span class="im-sec im-sec-{{ \Illuminate\Support\Str::slug($st['security_class']) }}">{{ number_format($st['security'], 1) }} {{ $st['security_class'] }}</span>
                                     @endif

@@ -87,7 +87,7 @@
                             </tbody>
                         </table>
                     </div>
-                    <p class="im-text-muted mt-2"><i class="fas fa-circle-info mr-1"></i> ETAs convert EVE (UTC) time to your local time. Job data reflects SeAT's last sync.</p>
+                    <p class="im-text-muted mt-2"><i class="fas fa-info-circle mr-1"></i> ETAs convert EVE (UTC) time to your local time. Job data reflects SeAT's last sync.</p>
                 @endif
             </div>
         </div>

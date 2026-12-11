@@ -23,13 +23,13 @@
                 @endphp
 
                 @if($sde['installed'] && $last)
-                    <div class="alert alert-mc-success im-inline-alert"><i class="fas fa-circle-check mr-2"></i> Build <code>{{ $last->build_number }}</code> is loaded, imported {{ $last->finished_at }} UTC.</div>
+                    <div class="alert alert-mc-success im-inline-alert"><i class="fas fa-check-circle mr-2"></i> Build <code>{{ $last->build_number }}</code> is loaded, imported {{ $last->finished_at }} UTC.</div>
                 @else
-                    <div class="alert alert-mc-warning im-inline-alert"><i class="fas fa-circle-info mr-2"></i> No static data is loaded yet. The hourly check imports it from CCP within the hour; until then the calculator, schematics, invention and reactions stay empty. Pages built on SeAT's live data work normally.</div>
+                    <div class="alert alert-mc-warning im-inline-alert"><i class="fas fa-info-circle mr-2"></i> No static data is loaded yet. The hourly check imports it from CCP within the hour; until then the calculator, schematics, invention and reactions stay empty. Pages built on SeAT's live data work normally.</div>
                 @endif
 
                 @if($attempt && $attempt->status === 'failed')
-                    <div class="alert alert-mc-warning im-inline-alert"><i class="fas fa-triangle-exclamation mr-2"></i> The last import failed {{ $attempt->finished_at }} UTC: {{ $attempt->message }} The tables kept the build they had.</div>
+                    <div class="alert alert-mc-warning im-inline-alert"><i class="fas fa-exclamation-triangle mr-2"></i> The last import failed {{ $attempt->finished_at }} UTC: {{ $attempt->message }} The tables kept the build they had.</div>
                 @endif
 
                 <div class="im-result-grid mb-3">
@@ -92,10 +92,10 @@
             </div>
             <div class="card-body">
                 @if(session('success'))
-                    <div class="alert im-inline-alert alert-mc-success"><i class="fas fa-circle-check mr-2"></i>{{ session('success') }}</div>
+                    <div class="alert im-inline-alert alert-mc-success"><i class="fas fa-check-circle mr-2"></i>{{ session('success') }}</div>
                 @endif
                 @if(session('error'))
-                    <div class="alert im-inline-alert alert-warning"><i class="fas fa-triangle-exclamation mr-2"></i>{{ session('error') }}</div>
+                    <div class="alert im-inline-alert alert-warning"><i class="fas fa-exclamation-triangle mr-2"></i>{{ session('error') }}</div>
                 @endif
 
                 <p class="im-text-muted">Structures your corporations own are picked up from SeAT with the rigs fitted to them, so they never need adding here. Add the ones your members build in but don't own, such as an alliance Sotiyo or a public Azbel, with the rigs fitted to them. Every user can then pick them on the Setup page.</p>
@@ -171,7 +171,7 @@
         {{-- How it works --}}
         <div class="card card-dark">
             <div class="card-header">
-                <h3 class="card-title mb-0"><i class="fas fa-circle-info mr-2"></i> How Industry Manager gets its data</h3>
+                <h3 class="card-title mb-0"><i class="fas fa-info-circle mr-2"></i> How Industry Manager gets its data</h3>
             </div>
             <div class="card-body">
                 <ul class="im-text-muted">

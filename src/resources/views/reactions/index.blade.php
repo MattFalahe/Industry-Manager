@@ -64,7 +64,7 @@
                             @endforeach
                         </div>
                     @endif
-                    <p class="im-text-muted mt-2"><i class="fas fa-circle-info mr-1"></i> Quantities are per reaction cycle. Structure/rig material bonuses and ISK valuation arrive in later updates.</p>
+                    <p class="im-text-muted mt-2"><i class="fas fa-info-circle mr-1"></i> Quantities are per reaction cycle. Structure/rig material bonuses and ISK valuation arrive in later updates.</p>
                 </div>
             </div>
         @else
@@ -95,7 +95,7 @@
                                             <td class="text-center">{{ number_format($f['output_qty']) }}</td>
                                             <td class="text-right">
                                                 <a href="{{ route('industry-manager.reactions', ['formula' => $f['formula_type_id']]) }}" class="btn btn-sm btn-im-primary">
-                                                    <i class="fas fa-flask-vial mr-1"></i> View
+                                                    <i class="fas fa-vial mr-1"></i> View
                                                 </a>
                                             </td>
                                         </tr>

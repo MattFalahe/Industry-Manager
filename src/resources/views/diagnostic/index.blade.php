@@ -26,7 +26,7 @@
             <div class="card-body">
 
                 <ul class="nav nav-tabs" role="tablist">
-                    <li class="nav-item"><a class="nav-link active" data-toggle="tab" href="#tab-health"><i class="fas fa-heart-pulse mr-1"></i> Health Checks</a></li>
+                    <li class="nav-item"><a class="nav-link active" data-toggle="tab" href="#tab-health"><i class="fas fa-heartbeat mr-1"></i> Health Checks</a></li>
                     <li class="nav-item"><a class="nav-link" data-toggle="tab" href="#tab-integrity"><i class="fas fa-database mr-1"></i> Data Integrity</a></li>
                     <li class="nav-item"><a class="nav-link" data-toggle="tab" href="#tab-imports"><i class="fas fa-download mr-1"></i> Imports</a></li>
                     <li class="nav-item"><a class="nav-link" data-toggle="tab" href="#tab-trace"><i class="fas fa-route mr-1"></i> Industry Trace</a></li>

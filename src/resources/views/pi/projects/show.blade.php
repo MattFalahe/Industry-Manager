@@ -12,7 +12,7 @@
     <div class="industry-manager im-pi">
 
         @if(session('success'))
-            <div class="alert im-inline-alert alert-mc-success"><i class="fas fa-circle-check mr-2"></i>{{ session('success') }}</div>
+            <div class="alert im-inline-alert alert-mc-success"><i class="fas fa-check-circle mr-2"></i>{{ session('success') }}</div>
         @endif
 
         <div class="card card-dark">
@@ -141,7 +141,7 @@
 
         {{-- Required materials vs supply --}}
         <div class="card card-dark">
-            <div class="card-header"><h4 class="card-title mb-0"><i class="fas fa-scale-balanced mr-2"></i> Required Materials &amp; Coverage</h4></div>
+            <div class="card-header"><h4 class="card-title mb-0"><i class="fas fa-balance-scale mr-2"></i> Required Materials &amp; Coverage</h4></div>
             <div class="card-body">
                 @if(empty($required))
                     <p class="im-text-muted">Add objectives to see the full PI material requirement.</p>
@@ -160,14 +160,14 @@
                                         @if($r['covered'])
                                             <span class="im-badge im-status-ready"><i class="fas fa-check"></i></span>
                                         @else
-                                            <span class="im-badge im-status-cancelled"><i class="fas fa-xmark"></i> gap</span>
+                                            <span class="im-badge im-status-cancelled"><i class="fas fa-times"></i> gap</span>
                                         @endif
                                     </td>
                                 </tr>
                             @endforeach
                         </tbody>
                     </table>
-                    <p class="im-text-muted" style="font-size:0.8rem;"><i class="fas fa-circle-info mr-1"></i> Required is the absolute amount to hit your targets once. Supply is a per-hour rate from assigned planets, shown for coverage; full rate-vs-target reconciliation comes later.</p>
+                    <p class="im-text-muted" style="font-size:0.8rem;"><i class="fas fa-info-circle mr-1"></i> Required is the absolute amount to hit your targets once. Supply is a per-hour rate from assigned planets, shown for coverage; full rate-vs-target reconciliation comes later.</p>
                 @endif
             </div>
         </div>

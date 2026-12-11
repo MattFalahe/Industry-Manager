@@ -66,8 +66,8 @@
                             <div class="d-flex justify-content-between align-items-center mb-1">
                                 <h5 class="im-subhead mb-0">Production tree</h5>
                                 <div class="im-tree-controls">
-                                    <button type="button" class="im-mini-btn" onclick="imPiTree(true)"><i class="fas fa-angles-down"></i></button>
-                                    <button type="button" class="im-mini-btn" onclick="imPiTree(false)"><i class="fas fa-angles-up"></i></button>
+                                    <button type="button" class="im-mini-btn" onclick="imPiTree(true)"><i class="fas fa-angle-double-down"></i></button>
+                                    <button type="button" class="im-mini-btn" onclick="imPiTree(false)"><i class="fas fa-angle-double-up"></i></button>
                                 </div>
                             </div>
                             <div class="im-tree" id="im-pi-tree">

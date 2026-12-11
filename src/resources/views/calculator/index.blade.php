@@ -230,7 +230,7 @@
                 <div class="col-lg-7">
                     <div class="card card-dark">
                         <div class="card-header d-flex justify-content-between align-items-center">
-                            <h4 class="card-title mb-0"><i class="fas fa-basket-shopping mr-2"></i> Materials</h4>
+                            <h4 class="card-title mb-0"><i class="fas fa-shopping-basket mr-2"></i> Materials</h4>
                             <div class="im-tree-controls">
                                 @if($missingCount)
                                     <button type="button" class="im-mini-btn" data-im-copy="im-multibuy-missing"><i class="fas fa-copy"></i> Copy missing ({{ $missingCount }})</button>
@@ -240,8 +240,8 @@
                         </div>
                         <div class="card-body">
                             <p class="im-text-muted">What the build takes from outside: everything it doesn't make. The copy buttons give a list the in-game Multibuy window reads.</p>
-                            <textarea id="im-multibuy-missing" class="d-none" readonly>{{ implode("\n", $missingLines) }}</textarea>
-                            <textarea id="im-multibuy-all" class="d-none" readonly>{{ implode("\n", $allLines) }}</textarea>
+                            <textarea id="im-multibuy-missing" class="form-control mb-3 d-none" rows="8" readonly>{{ implode("\n", $missingLines) }}</textarea>
+                            <textarea id="im-multibuy-all" class="form-control mb-3 d-none" rows="8" readonly>{{ implode("\n", $allLines) }}</textarea>
                             <table class="table im-table im-table-compact">
                                 <thead>
                                     <tr>
@@ -264,7 +264,7 @@
                                     @endforeach
                                 </tbody>
                             </table>
-                            <p class="im-text-muted mb-0"><i class="fas fa-circle-info mr-1"></i> <span data-im-copy-hint>A copied list has one item per line.</span><span data-im-copied class="d-none">Copied to the clipboard.</span></p>
+                            <p class="im-text-muted mb-0"><i class="fas fa-info-circle mr-1"></i> <span data-im-copy-hint>A copied list has one item per line.</span><span data-im-copied class="d-none">Copied to the clipboard.</span><span data-im-copy-manual class="d-none">Your browser blocked the copy, so the list is shown above the table, selected. Press Ctrl+C to copy it.</span></p>
                         </div>
                     </div>
                 </div>
@@ -273,7 +273,7 @@
                 <div class="col-lg-5">
                     <div class="card card-dark">
                         <div class="card-header">
-                            <h4 class="card-title mb-0"><i class="fas fa-users-gear mr-2"></i> Job Slots</h4>
+                            <h4 class="card-title mb-0"><i class="fas fa-users-cog mr-2"></i> Job Slots</h4>
                         </div>
                         <div class="card-body">
                             <p class="im-text-muted">
@@ -324,8 +324,8 @@
                     <div class="card-header d-flex justify-content-between align-items-center">
                         <h4 class="card-title mb-0"><i class="fas fa-sitemap mr-2"></i> Recipe Tree</h4>
                         <div class="im-tree-controls">
-                            <button type="button" class="im-mini-btn" onclick="imTreeToggle(true)"><i class="fas fa-angles-down"></i> Expand</button>
-                            <button type="button" class="im-mini-btn" onclick="imTreeToggle(false)"><i class="fas fa-angles-up"></i> Collapse</button>
+                            <button type="button" class="im-mini-btn" onclick="imTreeToggle(true)"><i class="fas fa-angle-double-down"></i> Expand</button>
+                            <button type="button" class="im-mini-btn" onclick="imTreeToggle(false)"><i class="fas fa-angle-double-up"></i> Collapse</button>
                         </div>
                     </div>
                     <div class="card-body">
@@ -386,19 +386,36 @@
     document.querySelectorAll('[data-im-copy]').forEach(function (button) {
         button.addEventListener('click', function () {
             var source = document.getElementById(button.getAttribute('data-im-copy'));
-            var done = function () {
-                document.querySelectorAll('[data-im-copied]').forEach(function (el) { el.classList.remove('d-none'); });
-                document.querySelectorAll('[data-im-copy-hint]').forEach(function (el) { el.classList.add('d-none'); });
+            var note = function (which) {
+                ['data-im-copy-hint', 'data-im-copied', 'data-im-copy-manual'].forEach(function (attr) {
+                    document.querySelectorAll('[' + attr + ']').forEach(function (el) { el.classList.toggle('d-none', attr !== which); });
+                });
             };
-            if (navigator.clipboard && window.isSecureContext) {
-                navigator.clipboard.writeText(source.value).then(done);
-            } else {
-                // Plain-HTTP installs have no clipboard API.
+            var done = function () {
+                source.classList.add('d-none');
+                note('data-im-copied');
+            };
+            // Plain-HTTP installs have no clipboard API, and a browser can
+            // refuse it over HTTPS too. The old copy command is the next try;
+            // if that fails as well, the list stays on screen, selected.
+            var fallback = function () {
+                document.querySelectorAll('[data-im-copy]').forEach(function (other) {
+                    document.getElementById(other.getAttribute('data-im-copy')).classList.add('d-none');
+                });
                 source.classList.remove('d-none');
                 source.select();
-                document.execCommand('copy');
-                source.classList.add('d-none');
-                done();
+                var copied = false;
+                try {
+                    copied = document.execCommand('copy');
+                } catch (e) {
+                    copied = false;
+                }
+                copied ? done() : note('data-im-copy-manual');
+            };
+            if (navigator.clipboard && window.isSecureContext) {
+                navigator.clipboard.writeText(source.value).then(done, fallback);
+            } else {
+                fallback();
             }
         });
     });

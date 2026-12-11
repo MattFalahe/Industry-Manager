@@ -12,7 +12,7 @@
     <div class="industry-manager">
 
         @if(session('success'))
-            <div class="alert im-inline-alert alert-mc-success"><i class="fas fa-circle-check mr-2"></i>{{ session('success') }}</div>
+            <div class="alert im-inline-alert alert-mc-success"><i class="fas fa-check-circle mr-2"></i>{{ session('success') }}</div>
         @endif
 
         @php
@@ -57,7 +57,7 @@
                             @endif
                         </select>
                         @if($setup['facility_id'] && !$facility['found'])
-                            <small class="im-text-warning"><i class="fas fa-triangle-exclamation mr-1"></i>The facility you picked is gone, so no bonus applies. Pick another.</small>
+                            <small class="im-text-warning"><i class="fas fa-exclamation-triangle mr-1"></i>The facility you picked is gone, so no bonus applies. Pick another.</small>
                         @endif
                     </div>
 
@@ -80,7 +80,7 @@
             {{-- Skills and components --}}
             <div class="card card-dark">
                 <div class="card-header">
-                    <h3 class="card-title mb-0"><i class="fas fa-user-gear mr-2"></i> How you build</h3>
+                    <h3 class="card-title mb-0"><i class="fas fa-user-cog mr-2"></i> How you build</h3>
                 </div>
                 <div class="card-body">
                     <div class="form-row">
@@ -131,7 +131,7 @@
             {{-- Stock --}}
             <div class="card card-dark">
                 <div class="card-header">
-                    <h3 class="card-title mb-0"><i class="fas fa-boxes-stacked mr-2"></i> What counts as stock</h3>
+                    <h3 class="card-title mb-0"><i class="fas fa-boxes mr-2"></i> What counts as stock</h3>
                 </div>
                 <div class="card-body">
                     <p class="im-text-muted">The calculator takes what these hangars hold, and what running jobs will deliver, off what the build needs. Ship cargo, deliveries and asset safety don't count.</p>
@@ -166,7 +166,7 @@
                 </div>
             </div>
 
-            <button type="submit" class="btn btn-im-primary"><i class="fas fa-floppy-disk mr-1"></i> Save setup</button>
+            <button type="submit" class="btn btn-im-primary"><i class="fas fa-save mr-1"></i> Save setup</button>
             <a href="{{ route('industry-manager.calculator') }}" class="btn btn-link">Back to the calculator</a>
         </form>
     </div>

@@ -35,7 +35,7 @@
                 <div class="card-header">
                     <ul class="nav nav-tabs card-header-tabs" role="tablist">
                         <li class="nav-item"><a class="nav-link {{ $expiring->count() ? 'active' : '' }}" data-toggle="tab" href="#pi-attention"><i class="fas fa-bell mr-1"></i> Attention @if($expiring->count())<span class="im-badge im-status-cancelled ml-1">{{ $expiring->count() }}</span>@endif</a></li>
-                        <li class="nav-item"><a class="nav-link {{ $expiring->count() ? '' : 'active' }}" data-toggle="tab" href="#pi-extractors"><i class="fas fa-droplet mr-1"></i> Extractors</a></li>
+                        <li class="nav-item"><a class="nav-link {{ $expiring->count() ? '' : 'active' }}" data-toggle="tab" href="#pi-extractors"><i class="fas fa-tint mr-1"></i> Extractors</a></li>
                         <li class="nav-item"><a class="nav-link" data-toggle="tab" href="#pi-factories"><i class="fas fa-industry mr-1"></i> Factories</a></li>
                         <li class="nav-item"><a class="nav-link" data-toggle="tab" href="#pi-colonies"><i class="fas fa-globe mr-1"></i> Colonies</a></li>
                         <li class="nav-item"><a class="nav-link" data-toggle="tab" href="#pi-storage"><i class="fas fa-box mr-1"></i> Storage</a></li>
@@ -47,7 +47,7 @@
                         {{-- Attention --}}
                         <div class="tab-pane fade {{ $expiring->count() ? 'show active' : '' }}" id="pi-attention">
                             @if($expiring->isEmpty())
-                                <div class="im-empty-state"><i class="fas fa-circle-check"></i><p>No extractors expiring in the next 24 hours. Nice.</p></div>
+                                <div class="im-empty-state"><i class="fas fa-check-circle"></i><p>No extractors expiring in the next 24 hours. Nice.</p></div>
                             @else
                                 <p class="im-text-muted">Extractors expiring within 24 hours. An expired extractor stops producing until you reset its program.</p>
                                 @include('industry-manager::pi._extractor_table', ['rows' => $expiring])
@@ -57,7 +57,7 @@
                         {{-- Extractors --}}
                         <div class="tab-pane fade {{ $expiring->count() ? '' : 'show active' }}" id="pi-extractors">
                             @if($extractors->isEmpty())
-                                <div class="im-empty-state"><i class="fas fa-droplet"></i><p>No active extractors.</p></div>
+                                <div class="im-empty-state"><i class="fas fa-tint"></i><p>No active extractors.</p></div>
                             @else
                                 @include('industry-manager::pi._extractor_table', ['rows' => $extractors])
                             @endif
