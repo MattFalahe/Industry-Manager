@@ -21,13 +21,11 @@ class SourceTest extends TestCase
         'blueprints/detail.blade.php',
         'blueprints/index.blade.php',
         'calculator/_tree_node.blade.php',
-        'invention/index.blade.php',
         'jobs/index.blade.php',
         'pi/overview.blade.php',
         'pi/projects/index.blade.php',
         'pi/projects/show.blade.php',
         'pi/schematics.blade.php',
-        'reactions/index.blade.php',
         'common.php',
     ];
 

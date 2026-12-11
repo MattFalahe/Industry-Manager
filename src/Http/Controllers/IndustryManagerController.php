@@ -16,14 +16,16 @@ use IndustryManager\Helpers\QueryParam;
 use IndustryManager\Helpers\TypeNames;
 use IndustryManager\Services\BlueprintRepository;
 use IndustryManager\Services\BuildCosting;
-use IndustryManager\Services\BuildPlanner;
+use IndustryManager\Services\BuildTools;
 use IndustryManager\Services\CharacterResolver;
 use IndustryManager\Services\CostLedger;
 use IndustryManager\Services\FacilityService;
 use IndustryManager\Services\InventionCalculator;
+use IndustryManager\Services\InventionMatrix;
 use IndustryManager\Services\JobsService;
 use IndustryManager\Services\PriceService;
 use IndustryManager\Services\ProductionCalculator;
+use IndustryManager\Services\ReactionMatrix;
 use IndustryManager\Services\ReactionService;
 use IndustryManager\Services\SetupService;
 use IndustryManager\Services\SkillService;
@@ -149,33 +151,16 @@ class IndustryManagerController extends Controller
 
             if ($recipe) {
                 $levels = $characterId ? $skills->levels($characterId) : [];
-                $manufacturing = $calc->buildableMap(IndustryActivity::MANUFACTURING);
-                $reactions = $setup['build_reactions'] ? $calc->buildableMap(IndustryActivity::REACTIONS) : [];
-
-                $recipeOf = fn (int $blueprint, int $act) => $calc->recipe($blueprint, $act);
-                $how = fn (int $type) => isset($manufacturing[$type])
-                    ? [$manufacturing[$type], IndustryActivity::MANUFACTURING]
-                    : (isset($reactions[$type]) ? [$reactions[$type], IndustryActivity::REACTIONS] : null);
-                $bonusOf = fn (int $act, array $r) => FacilityService::multipliers($facility, $act, $r['product_group_id'] ?? null, $r['product_category_id'] ?? null);
-                $planWith = fn (callable $buildable, array $stockByType = []) => (new BuildPlanner(
-                    $recipeOf,
-                    $buildable,
-                    $bonusOf,
-                    fn (int $act) => IndustrySkill::timeMultiplier($act, $levels),
-                    $stockByType,
-                    [
-                        'component_me' => $setup['component_me'],
-                        'component_te' => $setup['component_te'],
-                        'max_job_seconds' => $setup['max_job_days'] * 86400,
-                    ]
-                ))->plan($bp, $activity, $runs, $me, $te);
+                $tools = new BuildTools($calc, $setup, $facility, $levels);
+                $how = fn (int $type) => $tools->how($type);
+                $planWith = fn (callable $buildable, array $stockByType = []) => $tools->plan($buildable, $bp, $activity, $runs, $me, $te, $stockByType);
 
                 // Every part built and nothing in stock is the widest the build
                 // gets, so this names every type it can touch. Prices and stock
                 // are read for those alone, then the build is planned around them.
                 $draft = $planWith($how);
                 if ($draft !== null) {
-                    $types = array_values(array_unique(array_merge(array_column($draft['steps'], 'type_id'), array_column($draft['materials'], 'type_id'))));
+                    $types = BuildTools::typesOf($draft);
                     $market = $prices->marketFor($setup['market']);
                     $quotes = $market !== null ? $prices->quotes($types, $market['key']) : [];
                     if ($market !== null) {
@@ -183,13 +168,7 @@ class IndustryManagerController extends Controller
                     }
 
                     $materialSide = $setup['material_price'];
-                    $costing = new BuildCosting(
-                        $recipeOf,
-                        $how,
-                        $bonusOf,
-                        fn (int $type) => PriceService::unit($quotes[$type] ?? null, $materialSide),
-                        ['component_me' => $setup['component_me'], 'overrides' => $overrides]
-                    );
+                    $costing = $tools->costing(fn (int $type) => PriceService::unit($quotes[$type] ?? null, $materialSide), $overrides);
                     $chosen = fn (int $type) => $costing->buys($type) ? null : $how($type);
 
                     $plan = $planWith($chosen, $stock->forTypes($types, $setup, $facility['system_id']));
@@ -264,12 +243,7 @@ class IndustryManagerController extends Controller
     {
         $taxCharacter = $setup['seller_character_id'] ?? $characterId;
         $levels = $taxCharacter ? $skills->levels($taxCharacter) : [];
-        $taxes = [
-            'sales' => MarketTax::salesTax($levels),
-            'broker' => MarketTax::brokerFee($levels, $setup['broker_fee'], $market['structure']),
-            'buy_orders' => $setup['material_price'] !== 'sell',
-            'sell_order' => $setup['product_price'] !== 'buy',
-        ];
+        $taxes = MarketTax::rates($levels, $setup, $market['structure']);
 
         $materialPrice = [];
         $partValue = [];
@@ -383,14 +357,93 @@ class IndustryManagerController extends Controller
         ]);
     }
 
-    public function invention(Request $request, BlueprintRepository $blueprints, InventionCalculator $inv)
-    {
+    public function invention(
+        Request $request,
+        BlueprintRepository $blueprints,
+        InventionCalculator $inv,
+        ProductionCalculator $calc,
+        SetupService $setups,
+        FacilityService $facilities,
+        SkillService $skills,
+        CharacterResolver $resolver,
+        PriceService $prices
+    ) {
         $sdeReady = IndustryData::isInstalled();
         $bp = QueryParam::wholeNumber($request->query('bp'));
+        $skillsAtV = $request->query('skills') === 'v';
         $data = null;
+        $matrices = [];
+        $market = null;
+        $skillMultiplier = 1.0;
+        $characterName = null;
 
         if ($sdeReady && $bp !== null) {
             $data = $inv->invent($bp);
+        }
+
+        if ($data) {
+            $setup = $setups->get();
+            $characterId = $setup['character_id'] ?? $resolver->mainCharacterId();
+            $levels = $characterId ? $skills->levels($characterId) : [];
+            $characterName = $characterId ? DB::table('character_infos')->where('character_id', $characterId)->value('name') : null;
+            $skillMultiplier = $skillsAtV ? Decryptor::SKILL_MULTIPLIER_AT_V : Decryptor::skillMultiplier($data['skills'], $levels);
+
+            $tools = new BuildTools($calc, $setup, $facilities->resolve($setup), $levels);
+            $market = $prices->marketFor($setup['market']);
+
+            // Each outcome's T2 blueprint, and every type building it touches.
+            $recipes = [];
+            $types = array_column($data['datacores'], 'type_id');
+            foreach (Decryptor::LIST as $d) {
+                if ($d['type_id'] !== null) {
+                    $types[] = $d['type_id'];
+                }
+            }
+            foreach ($data['outcomes'] as $i => $oc) {
+                $recipes[$i] = $tools->recipe($oc['product_type_id'], IndustryActivity::MANUFACTURING);
+                if ($recipes[$i]) {
+                    $draft = $tools->plan(fn (int $t) => $tools->how($t), $oc['product_type_id'], IndustryActivity::MANUFACTURING, 1, Decryptor::BASE_ME, Decryptor::BASE_TE);
+                    $types = array_merge($types, BuildTools::typesOf($draft));
+                }
+            }
+
+            $quotes = [];
+            if ($market !== null) {
+                $quotes = $prices->quotes($types, $market['key']);
+                $prices->hold($types, $market['key']);
+            }
+            $buySide = $setup['material_price'];
+            $unit = fn (int $type) => PriceService::unit($quotes[$type] ?? null, $buySide);
+            $costing = $tools->costing($unit);
+
+            $datacores = 0.0;
+            foreach ($data['datacores'] as $dc) {
+                $price = $unit($dc['type_id']);
+                $datacores = $datacores === null || $price === null ? null : $datacores + $price * $dc['quantity'];
+            }
+            $decryptorPrice = [];
+            foreach (Decryptor::LIST as $id => $d) {
+                if ($d['type_id'] !== null) {
+                    $decryptorPrice[$id] = $unit($d['type_id']);
+                }
+            }
+
+            $taxCharacter = $setup['seller_character_id'] ?? $characterId;
+            $rates = $market !== null ? MarketTax::rates($taxCharacter ? $skills->levels($taxCharacter) : [], $setup, $market['structure']) : null;
+
+            foreach ($data['outcomes'] as $i => $oc) {
+                $recipe = $recipes[$i];
+                $priced = $market !== null && $recipe;
+                $matrices[$i] = InventionMatrix::rows($oc, [
+                    'skill' => $skillMultiplier,
+                    'datacores' => $market !== null ? $datacores : null,
+                    'decryptor_price' => $decryptorPrice,
+                    'per_run' => (int) ($recipe['product_quantity'] ?? 1),
+                    'build' => fn (int $me) => $priced ? $costing->perUnit($recipe, IndustryActivity::MANUFACTURING, $me) : null,
+                    'price' => $priced ? PriceService::unit($quotes[(int) $recipe['product_type_id']] ?? null, $setup['product_price']) : null,
+                    'keep' => $rates ? MarketTax::keep($rates) : null,
+                ]);
+            }
         }
 
         $picker = collect();
@@ -405,15 +458,27 @@ class IndustryManagerController extends Controller
             'bp' => $bp,
             'data' => $data,
             'picker' => $picker,
-            'decryptors' => Decryptor::LIST,
-            'skillMultV' => Decryptor::SKILL_MULTIPLIER_AT_V,
+            'matrices' => $matrices,
+            'market' => $market,
+            'skillsAtV' => $skillsAtV,
+            'skillMultiplier' => $skillMultiplier,
+            'characterName' => $characterName,
+            'pricesAvailable' => $prices->available(),
             'baseMe' => Decryptor::BASE_ME,
             'baseTe' => Decryptor::BASE_TE,
         ]);
     }
 
-    public function reactions(Request $request, ReactionService $reactions, ProductionCalculator $calc)
-    {
+    public function reactions(
+        Request $request,
+        ReactionService $reactions,
+        ProductionCalculator $calc,
+        SetupService $setups,
+        FacilityService $facilities,
+        SkillService $skills,
+        CharacterResolver $resolver,
+        PriceService $prices
+    ) {
         $sdeReady = IndustryData::isInstalled();
         $formula = QueryParam::wholeNumber($request->query('formula'));
         $recipe = null;
@@ -433,12 +498,86 @@ class IndustryManagerController extends Controller
             \Illuminate\Support\Facades\Log::warning('[Industry Manager] reaction formulas failed: ' . $e->getMessage());
         }
 
+        $setup = $setups->get();
+        $facility = $facilities->resolve($setup);
+        $characterId = $setup['character_id'] ?? $resolver->mainCharacterId();
+        $levels = $characterId ? $skills->levels($characterId) : [];
+        $market = $prices->marketFor($setup['market']);
+
+        // The one formula asked for, or every formula for the list.
+        $recipes = [];
+        if ($recipe) {
+            $recipes[$formula] = $recipe;
+        } else {
+            foreach ($formulas as $f) {
+                $r = $calc->recipe($f['formula_type_id'], IndustryActivity::REACTIONS);
+                if ($r) {
+                    $recipes[$f['formula_type_id']] = $r;
+                }
+            }
+        }
+
+        // The structure's own reprocessing yield is 50% before rigs and
+        // skills; anyone refining better enters theirs.
+        $yield = is_numeric($request->query('yield')) ? max(0.0, min(100.0, (float) $request->query('yield'))) : 50.0;
+        $outputs = array_map(fn ($r) => (int) $r['product_type_id'], $recipes);
+        $unrefined = array_keys(array_filter(TypeNames::names($outputs), fn ($name) => str_starts_with((string) $name, 'Unrefined ')));
+        $refining = $reactions->reprocessing($unrefined);
+
+        $quotes = [];
+        $keep = null;
+        if ($market !== null && $recipes !== []) {
+            $types = [];
+            foreach ($recipes as $r) {
+                $types[] = (int) $r['product_type_id'];
+                foreach ($r['materials'] as $m) {
+                    $types[] = (int) $m['type_id'];
+                }
+            }
+            foreach ($refining as $gives) {
+                $types = array_merge($types, array_column($gives, 'type_id'));
+            }
+            $types = array_values(array_unique($types));
+            $quotes = $prices->quotes($types, $market['key']);
+            $prices->hold($types, $market['key']);
+
+            $taxCharacter = $setup['seller_character_id'] ?? $characterId;
+            $keep = MarketTax::keep(MarketTax::rates($taxCharacter ? $skills->levels($taxCharacter) : [], $setup, $market['structure']));
+        }
+
+        $buySide = $setup['material_price'];
+        $sellSide = $setup['product_price'];
+        $skillTime = IndustrySkill::timeMultiplier(IndustryActivity::REACTIONS, $levels);
+        $cycles = [];
+        foreach ($recipes as $id => $r) {
+            $bonus = FacilityService::multipliers($facility, IndustryActivity::REACTIONS, $r['product_group_id'] ?? null, $r['product_category_id'] ?? null);
+            $cycles[$id] = ReactionMatrix::cycle(
+                $r,
+                $bonus['material'],
+                $bonus['time'] * $skillTime,
+                fn (int $type) => PriceService::unit($quotes[$type] ?? null, $buySide),
+                PriceService::unit($quotes[(int) $r['product_type_id']] ?? null, $sellSide),
+                $keep,
+                $refining[(int) $r['product_type_id']] ?? null,
+                $yield / 100,
+                fn (int $type) => PriceService::unit($quotes[$type] ?? null, $sellSide)
+            );
+        }
+
         return view('industry-manager::reactions.index', [
             'sdeReady' => $sdeReady,
             'formula' => $formula,
             'recipe' => $recipe,
             'productName' => $productName,
             'formulas' => $formulas,
+            'cycles' => $cycles,
+            'market' => $market,
+            'priced' => $market !== null && collect($cycles)->contains(fn ($c) => $c['profit'] !== null),
+            'pricesAvailable' => $prices->available(),
+            'setup' => $setup,
+            'facility' => $facility,
+            'yield' => $yield,
+            'alchemy' => array_map(fn ($id) => true, array_flip(array_keys($refining))),
         ]);
     }
 

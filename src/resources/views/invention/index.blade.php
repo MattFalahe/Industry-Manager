@@ -1,6 +1,6 @@
 @extends('web::layouts.grids.12')
 
-@section('title', 'Invention — Industry Manager')
+@section('title', 'Invention | Industry Manager')
 @section('page_header', 'Invention')
 
 @push('head')
@@ -84,58 +84,83 @@
                 </div>
 
                 <div class="col-lg-7">
-                    {{-- Outcome + decryptor controls --}}
-                    <div class="card card-dark">
-                        <div class="card-header">
-                            <h4 class="card-title mb-0"><i class="fas fa-dice mr-2"></i> Outcome</h4>
-                        </div>
-                        <div class="card-body">
-                            <div class="form-row align-items-end mb-3">
-                                <div class="form-group col-md-7 mb-0">
-                                    <label>Decryptor</label>
-                                    <select id="im-decryptor" class="form-control">
-                                        @foreach($decryptors as $id => $d)
-                                            <option value="{{ $id }}">{{ $d['name'] }}</option>
-                                        @endforeach
-                                    </select>
-                                </div>
-                                <div class="form-group col-md-5 mb-0">
-                                    <div class="custom-control custom-checkbox mt-4">
-                                        <input type="checkbox" class="custom-control-input" id="im-skills-v">
-                                        <label class="custom-control-label im-text-light" for="im-skills-v">Invention skills at V (+45.8%)</label>
-                                    </div>
-                                </div>
+                    @foreach($data['outcomes'] as $i => $oc)
+                        @php
+                            $rows = $matrices[$i] ?? [];
+                            $priced = collect($rows)->contains(fn ($r) => $r['total_per_unit'] !== null);
+                            $best = collect($rows)->filter(fn ($r) => $r['profit_per_unit'] !== null)->sortByDesc('profit_per_unit')->first();
+                            $isk = fn ($v) => $v === null ? 'no price' : \IndustryManager\Helpers\Format::isk((float) $v);
+                        @endphp
+                        <div class="card card-dark">
+                            <div class="card-header">
+                                <h4 class="card-title mb-0"><i class="fas fa-dice mr-2"></i> {{ $oc['product_name'] }}</h4>
                             </div>
-
-                            @foreach($data['outcomes'] as $i => $oc)
-                                <div class="im-invent-outcome"
-                                     data-base-prob="{{ $oc['base_probability'] }}"
-                                     data-base-runs="{{ $oc['base_runs'] }}">
-                                    <div class="im-invent-product">{{ $oc['product_name'] }}</div>
-                                    <div class="im-invent-grid">
-                                        <div class="im-invent-stat">
-                                            <div class="im-result-label">Success chance</div>
-                                            <div class="im-result-value im-out-prob">—</div>
-                                        </div>
-                                        <div class="im-invent-stat">
-                                            <div class="im-result-label">BPC runs</div>
-                                            <div class="im-result-value im-out-runs">—</div>
-                                        </div>
-                                        <div class="im-invent-stat">
-                                            <div class="im-result-label">BPC ME</div>
-                                            <div class="im-result-value im-out-me">—</div>
-                                        </div>
-                                        <div class="im-invent-stat">
-                                            <div class="im-result-label">BPC TE</div>
-                                            <div class="im-result-value im-out-te">—</div>
-                                        </div>
-                                    </div>
+                            <div class="card-body">
+                                <p class="im-text-muted">
+                                    @if($skillsAtV)
+                                        Chances as if every invention skill were V.
+                                        <a href="{{ request()->fullUrlWithQuery(['skills' => null]) }}">Use {{ $characterName ? $characterName . "'s" : 'your' }} skills</a>
+                                    @elseif($characterName)
+                                        Chances with {{ $characterName }}'s skills, which raise the base chance by {{ \IndustryManager\Helpers\Format::percent(($skillMultiplier - 1) * 100) }}%.
+                                        <a href="{{ request()->fullUrlWithQuery(['skills' => 'v']) }}">Show every skill at V</a>
+                                    @else
+                                        Chances without skills, since you have no character.
+                                        <a href="{{ request()->fullUrlWithQuery(['skills' => 'v']) }}">Show every skill at V</a>
+                                    @endif
+                                </p>
+                                <div class="table-responsive">
+                                    <table class="table im-table im-table-compact">
+                                        <thead>
+                                            <tr>
+                                                <th>Decryptor</th>
+                                                <th class="text-right">Chance</th>
+                                                <th class="text-right">Runs</th>
+                                                <th class="text-right">ME / TE</th>
+                                                @if($priced)
+                                                    <th class="text-right">Attempt</th>
+                                                    <th class="text-right">Invention a unit</th>
+                                                    <th class="text-right">Build a unit</th>
+                                                    <th class="text-right">Profit a unit</th>
+                                                    <th class="text-right">Profit a copy</th>
+                                                @endif
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @foreach($rows as $r)
+                                                <tr>
+                                                    <td>
+                                                        {{ $r['name'] }}
+                                                        @if($best && $best['id'] === $r['id'])
+                                                            <span class="im-badge im-step-ready">Best</span>
+                                                        @endif
+                                                    </td>
+                                                    <td class="text-right">{{ number_format($r['chance'] * 100, 1) }}%</td>
+                                                    <td class="text-right">{{ $r['runs'] }}</td>
+                                                    <td class="text-right">{{ $r['me'] }} / {{ $r['te'] }}</td>
+                                                    @if($priced)
+                                                        <td class="text-right">{{ $isk($r['attempt']) }}</td>
+                                                        <td class="text-right">{{ $isk($r['invent_per_unit']) }}</td>
+                                                        <td class="text-right">{{ $isk($r['build_per_unit']) }}</td>
+                                                        <td class="text-right {{ $r['profit_per_unit'] === null ? '' : ($r['profit_per_unit'] >= 0 ? 'im-num-profit' : 'im-num-loss') }}">{{ $isk($r['profit_per_unit']) }}</td>
+                                                        <td class="text-right">{{ $isk($r['profit_per_copy']) }}</td>
+                                                    @endif
+                                                </tr>
+                                            @endforeach
+                                        </tbody>
+                                    </table>
                                 </div>
-                            @endforeach
-
-                            <p class="im-text-muted mt-2"><i class="fas fa-info-circle mr-1"></i> ME/TE shown are the invented copy's values (base ME {{ $baseMe }} / TE {{ $baseTe }} plus decryptor). Datacore/decryptor ISK cost arrives in v1.1.</p>
+                                <p class="im-text-muted mb-0 mt-2">
+                                    <i class="fas fa-info-circle mr-1"></i>
+                                    An invented copy starts at ME {{ $baseMe }} and TE {{ $baseTe }}, and the decryptor adds to both.
+                                    @if($priced)
+                                        Invention a unit is one attempt's datacores and decryptor, over the chance, spread across the copy's runs. Build a unit is the materials at the copy's ME, at {{ $market['name'] }}. The T1 copy each attempt uses, and job fees, aren't counted.
+                                    @elseif(!$pricesAvailable)
+                                        With Manager Core installed, this table also shows what each choice costs and earns.
+                                    @endif
+                                </p>
+                            </div>
                         </div>
-                    </div>
+                    @endforeach
                 </div>
             </div>
         @elseif(!$bp && !$picker->isEmpty())
@@ -158,40 +183,3 @@
     </div>
 </div>
 @stop
-
-@push('javascript')
-<script>
-    (function () {
-        var DEC = @json($decryptors);
-        var SKILL_V = {{ $skillMultV }};
-        var BASE_ME = {{ $baseMe }};
-        var BASE_TE = {{ $baseTe }};
-
-        function recompute() {
-            var sel = document.getElementById('im-decryptor');
-            if (!sel) return;
-            var d = DEC[sel.value] || DEC[0];
-            var skills = document.getElementById('im-skills-v').checked ? SKILL_V : 1.0;
-
-            document.querySelectorAll('.im-invent-outcome').forEach(function (row) {
-                var baseProb = parseFloat(row.getAttribute('data-base-prob')) || 0;
-                var baseRuns = parseInt(row.getAttribute('data-base-runs')) || 0;
-
-                var prob = baseProb * d.prob * skills;
-                if (prob > 1) prob = 1;
-
-                row.querySelector('.im-out-prob').textContent = (prob * 100).toFixed(1) + '%';
-                row.querySelector('.im-out-runs').textContent = (baseRuns + (d.runs | 0));
-                row.querySelector('.im-out-me').textContent = (BASE_ME + (d.me | 0));
-                row.querySelector('.im-out-te').textContent = (BASE_TE + (d.te | 0));
-            });
-        }
-
-        var s = document.getElementById('im-decryptor');
-        var c = document.getElementById('im-skills-v');
-        if (s) s.addEventListener('change', recompute);
-        if (c) c.addEventListener('change', recompute);
-        recompute();
-    })();
-</script>
-@endpush

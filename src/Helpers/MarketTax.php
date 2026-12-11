@@ -45,6 +45,33 @@ class MarketTax
         return max(self::BROKER_FEE_FLOOR, self::BROKER_FEE - self::BROKER_FEE_CUT_PER_LEVEL * self::level($levels, self::BROKER_RELATIONS));
     }
 
+    /**
+     * Both rates for a user's setup at a market, and which of their trades
+     * pay the broker fee: buying through buy orders, selling through a sell
+     * order.
+     *
+     * @return array{sales:float, broker:?float, buy_orders:bool, sell_order:bool}
+     */
+    public static function rates(array $levels, array $setup, bool $structure): array
+    {
+        return [
+            'sales' => self::salesTax($levels),
+            'broker' => self::brokerFee($levels, $setup['broker_fee'] ?? null, $structure),
+            'buy_orders' => ($setup['material_price'] ?? 'sell') !== 'sell',
+            'sell_order' => ($setup['product_price'] ?? 'sell') !== 'buy',
+        ];
+    }
+
+    /** The share of a sale left after taxes, or null while the broker fee is unknown. */
+    public static function keep(array $rates): ?float
+    {
+        if ($rates['sell_order'] && $rates['broker'] === null) {
+            return null;
+        }
+
+        return 1 - ($rates['sales'] + ($rates['sell_order'] ? $rates['broker'] : 0.0)) / 100;
+    }
+
     private static function level(array $levels, int $skill): int
     {
         return max(0, min(5, (int) ($levels[$skill] ?? 0)));

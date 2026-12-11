@@ -1,6 +1,6 @@
 @extends('web::layouts.grids.12')
 
-@section('title', 'Reactions — Industry Manager')
+@section('title', 'Reactions | Industry Manager')
 @section('page_header', 'Reactions')
 
 @push('head')
@@ -43,18 +43,95 @@
                         </div>
                     </div>
 
-                    <h5 class="im-subhead">Inputs / cycle</h5>
+                    @php
+                        $cycle = $cycles[$formula] ?? null;
+                        $isk = fn ($v) => $v === null ? 'no price' : \IndustryManager\Helpers\Format::isk((float) $v);
+                    @endphp
+                    @if($cycle)
+                        <div class="im-result-grid mb-3">
+                            <div class="im-result-stat">
+                                <div class="im-result-label">Cycle here</div>
+                                <div class="im-result-value">{{ \IndustryManager\Helpers\Format::duration((int) round($cycle['seconds'])) }}</div>
+                            </div>
+                            @if($priced)
+                                <div class="im-result-stat">
+                                    <div class="im-result-label">Inputs a cycle</div>
+                                    <div class="im-result-value">{{ $isk($cycle['input_cost']) }}</div>
+                                </div>
+                                <div class="im-result-stat">
+                                    <div class="im-result-label">Output after tax</div>
+                                    <div class="im-result-value">{{ $isk($cycle['output_value']) }}</div>
+                                </div>
+                                <div class="im-result-stat">
+                                    <div class="im-result-label">Profit a day</div>
+                                    <div class="im-result-value {{ $cycle['per_day'] === null ? '' : ($cycle['per_day'] >= 0 ? 'im-num-profit' : 'im-num-loss') }}">{{ $isk($cycle['per_day']) }}</div>
+                                </div>
+                            @endif
+                        </div>
+                    @endif
+
+                    <h5 class="im-subhead">Inputs a cycle</h5>
                     <table class="table im-table im-table-compact">
-                        <thead><tr><th>Material</th><th class="text-right">Quantity</th></tr></thead>
+                        <thead>
+                            <tr>
+                                <th>Material</th>
+                                <th class="text-right">Base</th>
+                                <th class="text-right">Here</th>
+                                @if($priced)
+                                    <th class="text-right">Price</th>
+                                    <th class="text-right">Value</th>
+                                @endif
+                            </tr>
+                        </thead>
                         <tbody>
-                            @foreach($recipe['materials'] as $m)
+                            @foreach($recipe['materials'] as $i => $m)
+                                @php $in = $cycle['inputs'][$i] ?? null; @endphp
                                 <tr>
                                     <td>{{ $m['name'] }}</td>
                                     <td class="text-right">{{ number_format($m['base_quantity']) }}</td>
+                                    <td class="text-right">{{ $in ? number_format($in['quantity'], 1) : '' }}</td>
+                                    @if($priced)
+                                        <td class="text-right">{{ $isk($in['price'] ?? null) }}</td>
+                                        <td class="text-right">{{ $isk($in['value'] ?? null) }}</td>
+                                    @endif
                                 </tr>
                             @endforeach
                         </tbody>
                     </table>
+
+                    @if(isset($alchemy[(int) $recipe['product_type_id']]))
+                        <h5 class="im-subhead">What the output refines into</h5>
+                        <form method="GET" action="{{ route('industry-manager.reactions') }}" class="form-inline mb-2">
+                            <input type="hidden" name="formula" value="{{ $formula }}">
+                            <label class="mr-2" for="im-yield">Your reprocessing yield</label>
+                            <input type="number" id="im-yield" name="yield" class="form-control form-control-sm mr-1" style="width: 6rem" min="0" max="100" step="0.1" value="{{ $yield }}">
+                            <span class="mr-2">%</span>
+                            <button type="submit" class="btn btn-sm btn-im-primary">Apply</button>
+                        </form>
+                        <table class="table im-table im-table-compact">
+                            <thead>
+                                <tr>
+                                    <th>Material</th>
+                                    <th class="text-right">A cycle</th>
+                                    @if($priced)
+                                        <th class="text-right">Price</th>
+                                    @endif
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach($cycle['refined'] ?? [] as $r)
+                                    <tr>
+                                        <td>{{ $r['name'] }}</td>
+                                        <td class="text-right">{{ number_format($r['per_cycle'], 1) }}</td>
+                                        @if($priced)
+                                            <td class="text-right">{{ $isk($r['price']) }}</td>
+                                        @endif
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                        <p class="im-text-muted">Alchemy's unrefined output hardly trades, so it's valued as what it refines into. A structure refines at 50% before its rigs and your skills; enter the yield you get.</p>
+                    @endif
 
                     @if(!empty($recipe['skills']))
                         <h5 class="im-subhead">Skills</h5>
@@ -64,7 +141,15 @@
                             @endforeach
                         </div>
                     @endif
-                    <p class="im-text-muted mt-2"><i class="fas fa-info-circle mr-1"></i> Quantities are per reaction cycle. Structure/rig material bonuses and ISK valuation arrive in later updates.</p>
+                    <p class="im-text-muted mt-2">
+                        <i class="fas fa-info-circle mr-1"></i>
+                        Here is {{ $facility['name'] ?? 'your facility' }}, with its rigs and your skills, from your production setup. Quantities are a cycle's average; a job rounds its total up once.
+                        @if($priced)
+                            Inputs are bought and the output sold at {{ $market['name'] }}, after sales tax and broker fee. Job fees aren't counted.
+                        @elseif(!$pricesAvailable)
+                            With Manager Core installed, this page also shows what a cycle costs and earns.
+                        @endif
+                    </p>
                 </div>
             </div>
         @else
@@ -76,14 +161,24 @@
                     @if($formulas->isEmpty())
                         <p class="im-text-muted">No reaction formulas available. They arrive with the static data import (see the notice above if shown).</p>
                     @else
-                        <p class="im-text-muted">{{ number_format($formulas->count()) }} reaction formula(s). Click one to see its inputs, output, and cycle time.</p>
+                        <p class="im-text-muted">
+                            {{ number_format($formulas->count()) }} reaction formulas. Open one to see its inputs, output and cycle time.
+                            @if($priced)
+                                Profit uses {{ $market['name'] }} prices, your facility and your skills, and alchemy is valued as what it refines into at {{ rtrim(rtrim(number_format($yield, 1), '0'), '.') }}%.
+                            @endif
+                        </p>
                         <div class="table-responsive">
                             <table id="im-reactions-table" class="table im-table" style="width:100%">
                                 <thead>
                                     <tr>
                                         <th>Output</th>
                                         <th>Formula</th>
-                                        <th class="text-center">Output / cycle</th>
+                                        <th class="text-center">Output a cycle</th>
+                                        @if($priced)
+                                            <th class="text-right">Inputs a cycle</th>
+                                            <th class="text-right">Profit a cycle</th>
+                                            <th class="text-right">Profit a day</th>
+                                        @endif
                                         <th class="text-right">Action</th>
                                     </tr>
                                 </thead>
@@ -93,6 +188,12 @@
                                             <td><span class="im-bp-name">{{ $f['output_name'] }}</span></td>
                                             <td class="im-text-muted">{{ $f['formula_name'] }}</td>
                                             <td class="text-center">{{ number_format($f['output_qty']) }}</td>
+                                            @if($priced)
+                                                @php $c = $cycles[$f['formula_type_id']] ?? null; @endphp
+                                                <td class="text-right" data-order="{{ $c['input_cost'] ?? -1 }}">{{ $c && $c['input_cost'] !== null ? \IndustryManager\Helpers\Format::isk($c['input_cost']) : 'no price' }}</td>
+                                                <td class="text-right" data-order="{{ $c['profit'] ?? -1e18 }}">{{ $c && $c['profit'] !== null ? \IndustryManager\Helpers\Format::isk($c['profit']) : 'no price' }}</td>
+                                                <td class="text-right {{ $c && $c['per_day'] !== null ? ($c['per_day'] >= 0 ? 'im-num-profit' : 'im-num-loss') : '' }}" data-order="{{ $c['per_day'] ?? -1e18 }}">{{ $c && $c['per_day'] !== null ? \IndustryManager\Helpers\Format::isk($c['per_day']) : 'no price' }}</td>
+                                            @endif
                                             <td class="text-right">
                                                 <a href="{{ route('industry-manager.reactions', ['formula' => $f['formula_type_id']]) }}" class="btn btn-sm btn-im-primary">
                                                     <i class="fas fa-vial mr-1"></i> View
@@ -116,7 +217,12 @@
 <script>
     $(function () {
         if ($.fn.DataTable && document.getElementById('im-reactions-table')) {
-            $('#im-reactions-table').DataTable({ order: [[0, 'asc']], pageLength: 25, columnDefs: [{ orderable: false, targets: [3] }] });
+            var priced = {{ $priced ? 'true' : 'false' }};
+            $('#im-reactions-table').DataTable({
+                order: priced ? [[5, 'desc']] : [[0, 'asc']],
+                pageLength: 25,
+                columnDefs: [{ orderable: false, targets: [priced ? 6 : 3] }]
+            });
         }
     });
 </script>
