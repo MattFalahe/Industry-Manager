@@ -4,7 +4,7 @@
 @section('page_header', 'Industry Manager Diagnostic')
 
 @push('head')
-<link rel="stylesheet" href="{{ asset('vendor/industry-manager/css/industry-manager.css') }}?v=5">
+<link rel="stylesheet" href="{{ asset('vendor/industry-manager/css/industry-manager.css') }}?v=6">
 <style>
     .industry-manager-wrapper .nav-tabs .nav-link { color: #c2c7d0; border: none; border-radius: 8px 8px 0 0; }
     .industry-manager-wrapper .nav-tabs .nav-link.active { background-color: var(--im-dark-card); color: #fff; border: 1px solid var(--im-border); border-bottom: none; }

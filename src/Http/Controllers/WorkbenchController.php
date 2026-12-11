@@ -13,6 +13,7 @@ use IndustryManager\Helpers\ResearchLevels;
 use IndustryManager\Services\BlueprintRepository;
 use IndustryManager\Services\CharacterResolver;
 use IndustryManager\Services\FacilityService;
+use IndustryManager\Services\PriceService;
 use IndustryManager\Services\SetupService;
 use IndustryManager\Services\SkillService;
 
@@ -23,7 +24,7 @@ use IndustryManager\Services\SkillService;
  */
 class WorkbenchController extends Controller
 {
-    public function setup(SetupService $setups, FacilityService $facilities, CharacterResolver $resolver)
+    public function setup(SetupService $setups, FacilityService $facilities, CharacterResolver $resolver, PriceService $prices)
     {
         $setup = $setups->get();
 
@@ -34,6 +35,8 @@ class WorkbenchController extends Controller
             'characters' => $this->characterNames($resolver->characterIds()),
             'mainCharacterId' => $resolver->mainCharacterId(),
             'hangarCorporations' => $this->hangarCorporations($resolver->hangarCorporationIds()),
+            'markets' => $prices->markets(),
+            'market' => $prices->marketFor($setup['market']),
         ]);
     }
 
@@ -42,6 +45,7 @@ class WorkbenchController extends Controller
         $input = $request->only([
             'component_me', 'component_te', 'build_reactions', 'count_personal',
             'stock_in_system_only', 'max_job_days', 'character_id', 'corporation_divisions',
+            'market', 'material_price', 'product_price', 'seller_character_id', 'broker_fee',
         ]);
 
         // The facility picker sends "kind:id", one list for all three kinds.

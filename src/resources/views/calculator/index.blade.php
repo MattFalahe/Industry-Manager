@@ -4,7 +4,7 @@
 @section('page_header', 'Production Calculator')
 
 @push('head')
-<link rel="stylesheet" href="{{ asset('vendor/industry-manager/css/industry-manager.css') }}?v=5">
+<link rel="stylesheet" href="{{ asset('vendor/industry-manager/css/industry-manager.css') }}?v=6">
 @endpush
 
 @section('full')
@@ -111,6 +111,22 @@
                     }
                 }
                 $missingCount = count($missingLines);
+
+                $isk = fn ($v) => $v === null ? 'no price' : \IndustryManager\Helpers\Format::isk((float) $v);
+                $pct = fn ($v) => \IndustryManager\Helpers\Format::percent((float) $v) . '%';
+                // A choice to buy or build one part, kept in the address so it can be shared.
+                $overrideUrl = function (int $type, ?string $to) use ($overrides) {
+                    $next = $overrides;
+                    unset($next[$type]);
+                    if ($to !== null) {
+                        $next[$type] = $to;
+                    }
+
+                    return request()->fullUrlWithQuery([
+                        'buy' => array_keys(array_filter($next, fn ($c) => $c === 'buy')) ?: null,
+                        'build' => array_keys(array_filter($next, fn ($c) => $c === 'build')) ?: null,
+                    ]);
+                };
             @endphp
 
             {{-- Result header --}}
@@ -152,8 +168,23 @@
                             @endforeach
                         </div>
                     @endif
+
+                    @if(!$pricing)
+                        <p class="im-text-muted im-no-isk-note">
+                            <i class="fas fa-info-circle mr-1"></i>
+                            @if(!$pricesAvailable)
+                                With Manager Core installed, this page also shows what the build costs and earns.
+                            @else
+                                Enable a market in Manager Core to see what the build costs and earns.
+                            @endif
+                        </p>
+                    @endif
                 </div>
             </div>
+
+            @if($pricing)
+                @include('industry-manager::calculator._pricing')
+            @endif
 
             {{-- Build steps --}}
             <div class="card card-dark">
@@ -175,6 +206,7 @@
                                     <th class="text-right">Runs</th>
                                     <th class="text-right">Longest job</th>
                                     <th>Blueprint</th>
+                                    <th>Buy or build</th>
                                     <th>Status</th>
                                 </tr>
                             </thead>
@@ -216,6 +248,22 @@
                                                 <span class="im-text-muted">None owned</span>
                                             @endif
                                         </td>
+                                        <td>
+                                            @if(!$s['is_root'] && $costing)
+                                                @php $part = $costing->part($s['type_id']); @endphp
+                                                Build
+                                                @if($pricing && ($part['build'] !== null || $part['buy'] !== null))
+                                                    <span class="im-text-muted im-step-meta">{{ $isk($part['build']) }} a unit, buying {{ $isk($part['buy']) }}</span>
+                                                @endif
+                                                <span class="im-step-meta">
+                                                    @if($part['forced'])
+                                                        your choice, <a href="{{ $overrideUrl($s['type_id'], null) }}">undo</a>
+                                                    @else
+                                                        <a href="{{ $overrideUrl($s['type_id'], 'buy') }}">Buy instead</a>
+                                                    @endif
+                                                </span>
+                                            @endif
+                                        </td>
                                         <td><span class="im-badge im-step-{{ $s['status'] }}">{{ $statusLabels[$s['status']] }}</span></td>
                                     </tr>
                                 @endforeach
@@ -250,16 +298,37 @@
                                         <th class="text-right">In hangars</th>
                                         <th class="text-right">From jobs</th>
                                         <th class="text-right">Missing</th>
+                                        @if($pricing)
+                                            <th class="text-right">Price</th>
+                                            <th class="text-right">Value</th>
+                                        @endif
                                     </tr>
                                 </thead>
                                 <tbody>
                                     @foreach($plan['materials'] as $m)
+                                        @php $part = $costing ? $costing->part($m['type_id']) : null; @endphp
                                         <tr>
-                                            <td>{{ $m['name'] }}</td>
+                                            <td>
+                                                {{ $m['name'] }}
+                                                @if($part && $part['buildable'])
+                                                    <span class="im-step-meta">
+                                                        @if($part['forced'])
+                                                            <span class="im-text-muted">Bought, your choice.</span> <a href="{{ $overrideUrl($m['type_id'], null) }}">undo</a>
+                                                        @else
+                                                            <span class="im-text-muted">Bought: building costs {{ $isk($part['build']) }} a unit.</span> <a href="{{ $overrideUrl($m['type_id'], 'build') }}">Build instead</a>
+                                                        @endif
+                                                    </span>
+                                                @endif
+                                            </td>
                                             <td class="text-right">{{ number_format($m['need']) }}</td>
                                             <td class="text-right {{ $m['hangar'] ? '' : 'im-num-zero' }}">{{ number_format($m['hangar']) }}</td>
                                             <td class="text-right {{ $m['pending'] ? '' : 'im-num-zero' }}">{{ number_format($m['pending']) }}</td>
                                             <td class="text-right {{ $m['missing'] ? 'im-num-missing' : 'im-num-zero' }}">{{ number_format($m['missing']) }}</td>
+                                            @if($pricing)
+                                                @php $unitPrice = $pricing['material_price'][$m['type_id']] ?? null; @endphp
+                                                <td class="text-right">{{ $isk($unitPrice) }}</td>
+                                                <td class="text-right">{{ $unitPrice === null ? '' : $isk($unitPrice * $m['need']) }}</td>
+                                            @endif
                                         </tr>
                                     @endforeach
                                 </tbody>

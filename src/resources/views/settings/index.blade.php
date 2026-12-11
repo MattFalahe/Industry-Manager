@@ -4,7 +4,7 @@
 @section('page_header', 'Settings')
 
 @push('head')
-<link rel="stylesheet" href="{{ asset('vendor/industry-manager/css/industry-manager.css') }}?v=5">
+<link rel="stylesheet" href="{{ asset('vendor/industry-manager/css/industry-manager.css') }}?v=6">
 @endpush
 
 @section('full')
@@ -177,7 +177,7 @@
                 <ul class="im-text-muted">
                     <li><strong>No ESI calls.</strong> Blueprints, jobs, structures, rigs and colonies all come from data SeAT already syncs.</li>
                     <li><strong>Recipes, names and structure bonuses</strong> come from CCP's static data export, which Industry Manager downloads into its own tables. It does not use SeAT's copy, which is held at an older build. An hourly check asks CCP for a new build at most once a day, and downloads one only when something the plugin uses has changed.</li>
-                    <li><strong>Pricing / ISK</strong> is not part of this version. It arrives with Manager Core integration in a later update.</li>
+                    <li><strong>Prices</strong> come from Manager Core, which is optional. Each user picks one of its markets on the Setup page, and Industry Manager asks Manager Core to keep prices for the items users calculate. Without Manager Core everything works except the ISK.</li>
                     <li><strong>Each user's production setup</strong> (facility, whose skills count, component ME and TE, which hangars hold their stock) is saved on the Setup page and used on every calculation.</li>
                     <li><strong>Corporation hangars</strong> count only for users holding <em>Industry Manager: count corporation hangars</em> for that corporation. A corporation's CEO and directors hold it already.</li>
                 </ul>

@@ -48,6 +48,24 @@ class Format
     }
 
     /**
+     * ISK the way the game shortens it: 1.25B, 340.5M, 12.3K, and small
+     * amounts to the cent.
+     */
+    public static function isk(float $value): string
+    {
+        $abs = abs($value);
+        $sign = $value < 0 ? '-' : '';
+
+        foreach ([[1e12, 'T'], [1e9, 'B'], [1e6, 'M'], [1e3, 'K']] as [$size, $unit]) {
+            if ($abs >= $size) {
+                return $sign . number_format($abs / $size, 2) . $unit;
+            }
+        }
+
+        return $sign . number_format($abs, 2);
+    }
+
+    /**
      * One activity's savings as chips: material => "-2% material", time => "-20% time".
      *
      * @param  array{material:?float, time:?float, cost:?float}  $bonus

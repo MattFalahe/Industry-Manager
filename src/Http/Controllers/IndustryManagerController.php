@@ -11,14 +11,18 @@ use IndustryManager\Helpers\FacilityBonus;
 use IndustryManager\Helpers\IndustryActivity;
 use IndustryManager\Helpers\IndustryData;
 use IndustryManager\Helpers\IndustrySkill;
+use IndustryManager\Helpers\MarketTax;
 use IndustryManager\Helpers\QueryParam;
 use IndustryManager\Helpers\TypeNames;
 use IndustryManager\Services\BlueprintRepository;
+use IndustryManager\Services\BuildCosting;
 use IndustryManager\Services\BuildPlanner;
 use IndustryManager\Services\CharacterResolver;
+use IndustryManager\Services\CostLedger;
 use IndustryManager\Services\FacilityService;
 use IndustryManager\Services\InventionCalculator;
 use IndustryManager\Services\JobsService;
+use IndustryManager\Services\PriceService;
 use IndustryManager\Services\ProductionCalculator;
 use IndustryManager\Services\ReactionService;
 use IndustryManager\Services\SetupService;
@@ -110,7 +114,8 @@ class IndustryManagerController extends Controller
         StockService $stock,
         SlotService $slots,
         SkillService $skills,
-        CharacterResolver $resolver
+        CharacterResolver $resolver,
+        PriceService $prices
     ) {
         $sdeReady = IndustryData::isInstalled();
 
@@ -135,6 +140,9 @@ class IndustryManagerController extends Controller
         $matches = [];
         $slotRows = [];
         $rootBonus = FacilityBonus::NONE;
+        $costing = null;
+        $pricing = null;
+        $overrides = self::overrides($request);
 
         if ($sdeReady && $bp !== null) {
             $recipe = $calc->recipe($bp, $activity);
@@ -144,12 +152,15 @@ class IndustryManagerController extends Controller
                 $manufacturing = $calc->buildableMap(IndustryActivity::MANUFACTURING);
                 $reactions = $setup['build_reactions'] ? $calc->buildableMap(IndustryActivity::REACTIONS) : [];
 
-                $planner = fn (array $stockByType) => new BuildPlanner(
-                    fn (int $blueprint, int $act) => $calc->recipe($blueprint, $act),
-                    fn (int $type) => isset($manufacturing[$type])
-                        ? [$manufacturing[$type], IndustryActivity::MANUFACTURING]
-                        : (isset($reactions[$type]) ? [$reactions[$type], IndustryActivity::REACTIONS] : null),
-                    fn (int $act, array $r) => FacilityService::multipliers($facility, $act, $r['product_group_id'] ?? null, $r['product_category_id'] ?? null),
+                $recipeOf = fn (int $blueprint, int $act) => $calc->recipe($blueprint, $act);
+                $how = fn (int $type) => isset($manufacturing[$type])
+                    ? [$manufacturing[$type], IndustryActivity::MANUFACTURING]
+                    : (isset($reactions[$type]) ? [$reactions[$type], IndustryActivity::REACTIONS] : null);
+                $bonusOf = fn (int $act, array $r) => FacilityService::multipliers($facility, $act, $r['product_group_id'] ?? null, $r['product_category_id'] ?? null);
+                $planWith = fn (callable $buildable, array $stockByType = []) => (new BuildPlanner(
+                    $recipeOf,
+                    $buildable,
+                    $bonusOf,
                     fn (int $act) => IndustrySkill::timeMultiplier($act, $levels),
                     $stockByType,
                     [
@@ -157,14 +168,34 @@ class IndustryManagerController extends Controller
                         'component_te' => $setup['component_te'],
                         'max_job_seconds' => $setup['max_job_days'] * 86400,
                     ]
-                );
+                ))->plan($bp, $activity, $runs, $me, $te);
 
-                // The first pass finds every type the build touches; stock is
-                // read for those alone, then the build is planned around it.
-                $draft = $planner([])->plan($bp, $activity, $runs, $me, $te);
+                // Every part built and nothing in stock is the widest the build
+                // gets, so this names every type it can touch. Prices and stock
+                // are read for those alone, then the build is planned around them.
+                $draft = $planWith($how);
                 if ($draft !== null) {
-                    $types = array_merge(array_column($draft['steps'], 'type_id'), array_column($draft['materials'], 'type_id'));
-                    $plan = $planner($stock->forTypes($types, $setup, $facility['system_id']))->plan($bp, $activity, $runs, $me, $te);
+                    $types = array_values(array_unique(array_merge(array_column($draft['steps'], 'type_id'), array_column($draft['materials'], 'type_id'))));
+                    $market = $prices->marketFor($setup['market']);
+                    $quotes = $market !== null ? $prices->quotes($types, $market['key']) : [];
+                    if ($market !== null) {
+                        $prices->hold($types, $market['key']);
+                    }
+
+                    $materialSide = $setup['material_price'];
+                    $costing = new BuildCosting(
+                        $recipeOf,
+                        $how,
+                        $bonusOf,
+                        fn (int $type) => PriceService::unit($quotes[$type] ?? null, $materialSide),
+                        ['component_me' => $setup['component_me'], 'overrides' => $overrides]
+                    );
+                    $chosen = fn (int $type) => $costing->buys($type) ? null : $how($type);
+
+                    $plan = $planWith($chosen, $stock->forTypes($types, $setup, $facility['system_id']));
+                    if ($plan !== null && $market !== null) {
+                        $pricing = $this->priceBuild($market, $setup, $quotes, $costing, $planWith, $chosen, $draft, $plan, $skills, $characterId);
+                    }
                 }
 
                 $rootBonus = FacilityService::multipliers($facility, $activity, $recipe['product_group_id'] ?? null, $recipe['product_category_id'] ?? null);
@@ -217,7 +248,79 @@ class IndustryManagerController extends Controller
             'characterName' => $characterId ? DB::table('character_infos')->where('character_id', $characterId)->value('name') : null,
             'matches' => $matches,
             'slots' => $slotRows,
+            'costing' => $costing,
+            'pricing' => $pricing,
+            'overrides' => $overrides,
+            'pricesAvailable' => $prices->available(),
         ]);
+    }
+
+    /**
+     * What the build costs and earns at the user's market: the plan as
+     * chosen, and beside it every part built and every part bought, so the
+     * gap between them is in plain sight.
+     */
+    private function priceBuild(array $market, array $setup, array $quotes, BuildCosting $costing, callable $planWith, callable $chosen, array $buildAll, array $stocked, SkillService $skills, ?int $characterId): array
+    {
+        $taxCharacter = $setup['seller_character_id'] ?? $characterId;
+        $levels = $taxCharacter ? $skills->levels($taxCharacter) : [];
+        $taxes = [
+            'sales' => MarketTax::salesTax($levels),
+            'broker' => MarketTax::brokerFee($levels, $setup['broker_fee'], $market['structure']),
+            'buy_orders' => $setup['material_price'] !== 'sell',
+            'sell_order' => $setup['product_price'] !== 'buy',
+        ];
+
+        $materialPrice = [];
+        $partValue = [];
+        $updated = null;
+        foreach ($quotes as $type => $quote) {
+            $materialPrice[$type] = PriceService::unit($quote, $setup['material_price']);
+            $partValue[$type] = $materialPrice[$type] ?? $costing->part($type)['build'];
+            if ($quote['updated_at'] !== null && ($quote['sell'] !== null || $quote['buy'] !== null)) {
+                $updated = $updated === null ? $quote['updated_at'] : max($updated, $quote['updated_at']);
+            }
+        }
+
+        $root = (int) $buildAll['root']['type_id'];
+        $productPrice = PriceService::unit($quotes[$root] ?? null, $setup['product_price']);
+        $ledger = fn (?array $plan) => $plan !== null ? CostLedger::of($plan, $materialPrice, $partValue, $productPrice, $taxes) : null;
+
+        return [
+            'market' => $market,
+            'taxes' => $taxes,
+            'accounting' => (int) ($levels[MarketTax::ACCOUNTING] ?? 0),
+            'broker_relations' => (int) ($levels[MarketTax::BROKER_RELATIONS] ?? 0),
+            'tax_character' => $taxCharacter ? DB::table('character_infos')->where('character_id', $taxCharacter)->value('name') : null,
+            'material_price' => $materialPrice,
+            'product_price' => $productPrice,
+            'updated' => $updated,
+            'ledger' => $ledger($planWith($chosen)),
+            'build_all' => $ledger($buildAll),
+            'buy_all' => $ledger($planWith(fn () => null)),
+            'cash' => CostLedger::cash($stocked, $materialPrice, $taxes),
+        ];
+    }
+
+    /**
+     * Parts the user chose to buy or to build, from ?buy[]= and ?build[]=.
+     *
+     * @return array<int,string>
+     */
+    public static function overrides(Request $request): array
+    {
+        $out = [];
+        foreach (['buy' => BuildCosting::BUY, 'build' => BuildCosting::BUILD] as $param => $choice) {
+            $list = $request->query($param, []);
+            foreach (array_slice(is_array($list) ? $list : [$list], 0, 200) as $raw) {
+                $type = QueryParam::wholeNumber($raw);
+                if ($type !== null) {
+                    $out[$type] = $choice;
+                }
+            }
+        }
+
+        return $out;
     }
 
     /**

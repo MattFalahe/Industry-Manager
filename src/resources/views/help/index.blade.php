@@ -4,7 +4,7 @@
 @section('page_header', 'Help & Documentation')
 
 @push('head')
-<link rel="stylesheet" href="{{ asset('vendor/industry-manager/css/industry-manager.css') }}?v=5">
+<link rel="stylesheet" href="{{ asset('vendor/industry-manager/css/industry-manager.css') }}?v=6">
 @endpush
 
 @section('full')
@@ -55,9 +55,14 @@
                 <h4>How structure and rig bonuses work</h4>
                 <p class="im-text-muted">A structure's own bonus is the same everywhere. A rig's bonus depends on the system's security, and not every rig scales the same way: most engineering rigs are worth 1.9&times; their base in low-sec and 2.1&times; in null-sec and wormholes, reaction rigs 1.1&times; in null, and Thukker rigs pay off only in low-sec. Industry Manager reads each rig's scaling from CCP's data rather than assuming one rule for all.</p>
 
+                <h4>Cost and profit</h4>
+                <p class="im-text-muted">With Manager Core installed, the calculator prices the build at the market you pick on the Setup page. Everything the build uses is valued at that market whether it comes from your hangars or not, so the profit doesn't change with what you hold. "Still to buy" is what you'd spend now on what's missing. Whole runs often make more of a part than the build uses, and that spare comes off the cost.</p>
+                <p class="im-text-muted">Sales tax is 7.5%, less 11% of it per level of Accounting. The broker fee at an NPC station is 3%, less 0.3 points per level of Broker Relations, and never below 1%. Standings lower it further, so if you know your real fee, enter it on the Setup page. A player structure's owner sets its own fee, which Industry Manager can't see, so enter that there too. Buying through buy orders and selling through a sell order each pay the broker fee.</p>
+                <p class="im-text-muted">Every part is built unless buying it is cheaper, and you can switch any part from the Build Steps and Materials lists. A part with an input that has no price is built, since there's nothing to compare.</p>
+
                 <h4>Coming next</h4>
                 <ul class="im-text-muted">
-                    <li><strong>ISK valuation</strong> — material cost, product value, and build-vs-buy, via Manager Core pricing.</li>
+                    <li><strong>Invention, reactions and planetary industry in ISK</strong>, and a ranked list of what your blueprints can build.</li>
                     <li><strong>Job install fees</strong> — what each job costs to start where you build.</li>
                 </ul>
 

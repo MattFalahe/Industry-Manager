@@ -4,7 +4,7 @@
 @section('page_header', 'Production Setup')
 
 @push('head')
-<link rel="stylesheet" href="{{ asset('vendor/industry-manager/css/industry-manager.css') }}?v=5">
+<link rel="stylesheet" href="{{ asset('vendor/industry-manager/css/industry-manager.css') }}?v=6">
 @endpush
 
 @section('full')
@@ -163,6 +163,71 @@
                         <label class="custom-control-label" for="im-system-only">Only count stock in the facility's system</label>
                         <small class="d-block im-text-muted">Leave it off to count stock wherever it is, if you haul it yourself.</small>
                     </div>
+                </div>
+            </div>
+
+            {{-- Prices --}}
+            <div class="card card-dark">
+                <div class="card-header">
+                    <h3 class="card-title mb-0"><i class="fas fa-balance-scale mr-2"></i> Where you buy and sell</h3>
+                </div>
+                <div class="card-body">
+                    @if(empty($markets))
+                        <p class="im-text-muted mb-0">Prices come from Manager Core's markets. With Manager Core installed and a market enabled there, the calculator shows what a build costs and earns.</p>
+                    @else
+                        @php
+                            $sides = ['sell' => 'Sell orders', 'buy' => 'Buy orders', 'split' => 'Halfway between'];
+                        @endphp
+                        <div class="form-row">
+                            <div class="form-group col-md-4">
+                                <label>Market</label>
+                                <select name="market" class="form-control">
+                                    @foreach($markets as $key => $m)
+                                        <option value="{{ $key }}" {{ $market && $market['key'] === $key ? 'selected' : '' }}>{{ $m['name'] }}</option>
+                                    @endforeach
+                                </select>
+                                <small class="im-text-muted">Manager Core's markets. An admin adds more there.</small>
+                            </div>
+                            <div class="form-group col-md-4">
+                                <label>Buy materials from</label>
+                                <select name="material_price" class="form-control">
+                                    @foreach($sides as $side => $label)
+                                        <option value="{{ $side }}" {{ $setup['material_price'] === $side ? 'selected' : '' }}>{{ $label }}</option>
+                                    @endforeach
+                                </select>
+                                <small class="im-text-muted">Sell orders is buying outright. Buy orders adds the broker fee.</small>
+                            </div>
+                            <div class="form-group col-md-4">
+                                <label>Sell what you build to</label>
+                                <select name="product_price" class="form-control">
+                                    @foreach($sides as $side => $label)
+                                        <option value="{{ $side }}" {{ $setup['product_price'] === $side ? 'selected' : '' }}>{{ $label }}</option>
+                                    @endforeach
+                                </select>
+                                <small class="im-text-muted">Buy orders sells outright. Sell orders adds the broker fee.</small>
+                            </div>
+                        </div>
+                        <div class="form-row">
+                            <div class="form-group col-md-4">
+                                <label>Taxes from</label>
+                                <select name="seller_character_id" class="form-control">
+                                    <option value="">The skills character</option>
+                                    @foreach($characters as $id => $name)
+                                        <option value="{{ $id }}" {{ $setup['seller_character_id'] === $id ? 'selected' : '' }}>{{ $name }}</option>
+                                    @endforeach
+                                </select>
+                                <small class="im-text-muted">Their Accounting sets the sales tax, and Broker Relations the broker fee.</small>
+                            </div>
+                            <div class="form-group col-md-4">
+                                <label>Broker fee</label>
+                                <div class="input-group">
+                                    <input type="number" name="broker_fee" class="form-control" min="0" max="100" step="0.01" value="{{ $setup['broker_fee'] }}" placeholder="From skills">
+                                    <div class="input-group-append"><span class="input-group-text">%</span></div>
+                                </div>
+                                <small class="im-text-muted">Leave it empty to work it out from Broker Relations. Fill it in for a player structure, whose owner sets it, or when your standings lower it.</small>
+                            </div>
+                        </div>
+                    @endif
                 </div>
             </div>
 

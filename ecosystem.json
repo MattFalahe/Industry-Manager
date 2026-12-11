@@ -1,9 +1,12 @@
 {
     "plugin": "industry-manager",
-    "manager_core": { "relation": "none" },
+    "manager_core": { "relation": "optional", "minimum": "1.2.0" },
     "migration_identifier": "industry_manager",
     "publishes": [],
     "subscribes": [],
-    "capabilities": { "provides": [], "calls": [] },
+    "capabilities": {
+        "provides": [],
+        "calls": ["ManagerCore:pricing.getPrices", "ManagerCore:pricing.listMarkets", "ManagerCore:pricing.subscribeTypes"]
+    },
     "routes": { "serves": [], "uses": [] }
 }

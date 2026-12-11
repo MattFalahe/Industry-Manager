@@ -713,3 +713,10 @@
 .industry-manager-wrapper .im-step-waiting_step { background: rgba(102,126,234,0.18); color: #8fa6ff; }
 .industry-manager-wrapper .im-step-missing      { background: rgba(220,53,69,0.18); color: #ff6b6b; }
 .industry-manager-wrapper .im-step-covered      { background: rgba(108,117,125,0.22); color: #9aa0a6; }
+
+/* ============================================
+   Prices
+   ============================================ */
+.industry-manager-wrapper .im-num-profit { color: #51cf66; }
+.industry-manager-wrapper .im-num-loss { color: #ff6b6b; }
+.industry-manager-wrapper .im-price-source { font-size: 0.8rem; }

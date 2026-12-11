@@ -3,12 +3,14 @@
 namespace IndustryManager\Services;
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use IndustryManager\Helpers\IndustryData;
 
 /**
  * Each user's production setup: where they build, whose skills count, what
- * ME and TE their components have, and which hangars hold their stock.
- * Until a user saves one, the defaults stand.
+ * ME and TE their components have, which hangars hold their stock, and
+ * where and how they price a build. Until a user saves one, the defaults
+ * stand.
  */
 class SetupService
 {
@@ -26,7 +28,15 @@ class SetupService
         'corporation_divisions' => [],
         'stock_in_system_only' => false,
         'max_job_days' => 30,
+        'market' => null,
+        'material_price' => 'sell',
+        'product_price' => 'sell',
+        'seller_character_id' => null,
+        'broker_fee' => null,
     ];
+
+    /** Columns a later migration added, left out of a save until it has run. */
+    private const LATER_COLUMNS = ['market', 'material_price', 'product_price', 'seller_character_id', 'broker_fee'];
 
     /** The longest job the game takes is 30 days; a planner may want shorter. */
     public const MAX_JOB_DAYS = 30;
@@ -57,8 +67,10 @@ class SetupService
         // A character the user no longer owns, or a corporation whose hangars
         // they may no longer count, drops out here rather than on save, so
         // losing a permission takes effect at once.
-        if ($setup['character_id'] !== null && ! in_array($setup['character_id'], $this->resolver->characterIds(), true)) {
-            $setup['character_id'] = null;
+        foreach (['character_id', 'seller_character_id'] as $key) {
+            if ($setup[$key] !== null && ! in_array($setup[$key], $this->resolver->characterIds(), true)) {
+                $setup[$key] = null;
+            }
         }
         $allowed = $this->resolver->hangarCorporationIds();
         $setup['corporation_divisions'] = array_intersect_key($setup['corporation_divisions'], array_flip($allowed));
@@ -76,11 +88,18 @@ class SetupService
         $setup = self::normalise($input);
         $allowed = $this->resolver->hangarCorporationIds();
         $setup['corporation_divisions'] = array_intersect_key($setup['corporation_divisions'], array_flip($allowed));
-        if ($setup['character_id'] !== null && ! in_array($setup['character_id'], $this->resolver->characterIds(), true)) {
-            $setup['character_id'] = null;
+        foreach (['character_id', 'seller_character_id'] as $key) {
+            if ($setup[$key] !== null && ! in_array($setup[$key], $this->resolver->characterIds(), true)) {
+                $setup[$key] = null;
+            }
         }
 
         $row = $setup;
+        foreach (self::LATER_COLUMNS as $column) {
+            if (! self::hasColumn($column)) {
+                unset($row[$column]);
+            }
+        }
         $row['corporation_divisions'] = json_encode((object) $setup['corporation_divisions']);
         $row['updated_at'] = now();
 
@@ -129,7 +148,21 @@ class SetupService
             'corporation_divisions' => $clean,
             'stock_in_system_only' => self::flag($in['stock_in_system_only'] ?? false),
             'max_job_days' => max(1, min(self::MAX_JOB_DAYS, (int) ($in['max_job_days'] ?? self::DEFAULTS['max_job_days']))),
+            'market' => is_string($in['market'] ?? null) && preg_match('/^[A-Za-z0-9._:-]{1,64}$/', $in['market']) ? $in['market'] : null,
+            'material_price' => PriceService::side($in['material_price'] ?? null),
+            'product_price' => PriceService::side($in['product_price'] ?? null),
+            'seller_character_id' => $whole($in['seller_character_id'] ?? null),
+            'broker_fee' => is_numeric($in['broker_fee'] ?? null) && (float) $in['broker_fee'] >= 0 && (float) $in['broker_fee'] <= 100
+                ? round((float) $in['broker_fee'], 2)
+                : null,
         ];
+    }
+
+    private static function hasColumn(string $column): bool
+    {
+        static $seen = [];
+
+        return $seen[$column] ??= Schema::hasColumn(IndustryData::TABLE_SETUPS, $column);
     }
 
     private static function flag($value): bool
