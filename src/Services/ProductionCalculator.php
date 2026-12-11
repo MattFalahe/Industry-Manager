@@ -27,10 +27,11 @@ use IndustryManager\Helpers\IndustryData;
  *     adjusted  = baseQuantity * runs * modifier
  *     required  = max(runs, ceil(round(adjusted, 2)))
  * The max(runs, …) floor enforces "at least 1 unit per run per material".
- * round-to-2 before ceil matches the in-game rounding. structure/rig modifiers
- * default to 1.0 in v1 (no pricing/structure bonus yet); the signature already
- * accepts them so the Industry Trace tab and v1.1 structure picker can pass
- * real values without a calculator rewrite.
+ * round-to-2 before ceil matches the in-game rounding.
+ *
+ * tree() is the recipe as it stands, branch by branch, with no facility and
+ * no stock. The calculator's real numbers come from BuildPlanner, which
+ * takes its recipes from here.
  */
 class ProductionCalculator
 {
@@ -130,7 +131,7 @@ class ProductionCalculator
             return null;
         }
 
-        $cacheKey = 'im:recipe:v2:' . $this->sdeVersion() . ':' . $activityId . ':' . $blueprintTypeId;
+        $cacheKey = 'im:recipe:v3:' . $this->sdeVersion() . ':' . $activityId . ':' . $blueprintTypeId;
 
         return Cache::remember($cacheKey, self::RECIPE_TTL, function () use ($blueprintTypeId, $activityId) {
             return $this->buildRecipe($blueprintTypeId, $activityId);
@@ -187,7 +188,7 @@ class ProductionCalculator
      *
      * @return array{recipe:array, rows:array, me:int, runs:int}|null
      */
-    public function trace(int $blueprintTypeId, int $me, int $runs, int $activityId = IndustryActivity::MANUFACTURING): ?array
+    public function trace(int $blueprintTypeId, int $me, int $runs, int $activityId = IndustryActivity::MANUFACTURING, float $facilityModifier = 1.0): ?array
     {
         if (! IndustryData::isInstalled()) {
             return null;
@@ -200,14 +201,11 @@ class ProductionCalculator
 
         $runs = max(1, $runs);
         $meFraction = max(0, min(10, $me)) / 100.0;
-        $structureModifier = 1.0; // v1: no structure bonus yet
-        $rigModifier = 1.0;       // v1: no rig bonus yet
-
         $rows = [];
         foreach ($recipe['materials'] as $mat) {
             $base = $mat['base_quantity'];
             $afterRuns = $base * $runs;
-            $modifier = (1.0 - $meFraction) * $structureModifier * $rigModifier;
+            $modifier = (1.0 - $meFraction) * $facilityModifier;
             $adjusted = $afterRuns * $modifier;
             $rounded = round($adjusted, 2);
             $final = (int) max($runs, (int) ceil($rounded));
@@ -229,8 +227,7 @@ class ProductionCalculator
             'rows' => $rows,
             'me' => (int) $me,
             'runs' => $runs,
-            'structure_modifier' => $structureModifier,
-            'rig_modifier' => $rigModifier,
+            'facility_modifier' => $facilityModifier,
         ];
     }
 
@@ -240,10 +237,11 @@ class ProductionCalculator
 
     private function buildRecipe(int $bp, int $activityId): ?array
     {
-        $product = DB::table(IndustryData::TABLE_PRODUCTS)
-            ->where('blueprint_type_id', $bp)
-            ->where('activity_id', $activityId)
-            ->first(['product_type_id', 'quantity']);
+        $product = DB::table(IndustryData::TABLE_PRODUCTS . ' as p')
+            ->leftJoin(IndustryData::TABLE_TYPES . ' as t', 't.type_id', '=', 'p.product_type_id')
+            ->where('p.blueprint_type_id', $bp)
+            ->where('p.activity_id', $activityId)
+            ->first(['p.product_type_id', 'p.quantity', 't.group_id', 't.category_id']);
 
         $materials = DB::table(IndustryData::TABLE_MATERIALS . ' as m')
             ->leftJoin(IndustryData::TABLE_TYPES . ' as t', 't.type_id', '=', 'm.material_type_id')
@@ -281,6 +279,9 @@ class ProductionCalculator
             'activity_id' => $activityId,
             'product_type_id' => isset($product->product_type_id) ? (int) $product->product_type_id : null,
             'product_quantity' => (int) ($product->quantity ?? 1),
+            // Rig bonuses go by what a job makes, so the planner needs these.
+            'product_group_id' => isset($product->group_id) ? (int) $product->group_id : null,
+            'product_category_id' => isset($product->category_id) ? (int) $product->category_id : null,
             'time' => (int) ($time ?? 0),
             'materials' => $materials->map(function ($m) use ($buildable) {
                 $mid = (int) $m->material_type_id;

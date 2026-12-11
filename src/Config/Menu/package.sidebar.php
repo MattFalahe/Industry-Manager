@@ -31,6 +31,20 @@ return [
                 'permission' => 'industry-manager.calculate',
             ],
             [
+                'name'  => 'Research',
+                'label' => 'industry-manager::menu.research',
+                'icon'  => 'fas fa-microscope',
+                'route' => 'industry-manager.research',
+                'permission' => 'industry-manager.calculate',
+            ],
+            [
+                'name'  => 'Setup',
+                'label' => 'industry-manager::menu.setup',
+                'icon'  => 'fas fa-sliders',
+                'route' => 'industry-manager.setup',
+                'permission' => 'industry-manager.calculate',
+            ],
+            [
                 'name'  => 'Structures',
                 'label' => 'industry-manager::menu.structures',
                 'icon'  => 'fas fa-building',

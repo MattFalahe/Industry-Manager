@@ -4,7 +4,7 @@
 @section('page_header', 'Industry Manager Diagnostic')
 
 @push('head')
-<link rel="stylesheet" href="{{ asset('vendor/industry-manager/css/industry-manager.css') }}?v=4">
+<link rel="stylesheet" href="{{ asset('vendor/industry-manager/css/industry-manager.css') }}?v=5">
 <style>
     .industry-manager-wrapper .nav-tabs .nav-link { color: #c2c7d0; border: none; border-radius: 8px 8px 0 0; }
     .industry-manager-wrapper .nav-tabs .nav-link.active { background-color: var(--im-dark-card); color: #fff; border: 1px solid var(--im-border); border-bottom: none; }
@@ -140,7 +140,7 @@
                             <h4>When to use</h4>
                             <p>When a calculator result disagrees with the game. Find the material whose <code>final</code> differs and the step where it diverges.</p>
                             <h4>Heads up</h4>
-                            <p>The calculator does not apply structure and rig bonuses yet, so traces match a job in a structure with no bonuses. The Structures page shows what your structures and rigs are worth.</p>
+                            <p>A trace uses the facility in your production setup, the same as the calculator does, so it matches a job installed there. Change the facility on the Setup page to trace another.</p>
                         </div>
 
                         <form method="GET" action="{{ route('industry-manager.diagnostic') }}" class="im-calc-form form-row align-items-end">
@@ -151,7 +151,7 @@
                         </form>
 
                         @if($trace)
-                            <p class="im-text-muted">Tracing <strong>{{ $trace['recipe']['blueprint_name'] }}</strong> at ME {{ $trace['me'] }}, {{ $trace['runs'] }} run(s). Modifier = (1 - ME/100) &times; structure({{ $trace['structure_modifier'] }}) &times; rig({{ $trace['rig_modifier'] }}).</p>
+                            <p class="im-text-muted">Tracing <strong>{{ $trace['recipe']['blueprint_name'] }}</strong> at ME {{ $trace['me'] }}, {{ $trace['runs'] }} run(s). Modifier = (1 - ME/100) &times; facility({{ round($trace['facility_modifier'], 6) }}){{ $traceFacility ? ', the structure and rigs of ' . $traceFacility : ', no facility bonus' }}.</p>
                             <table class="table im-table im-table-compact im-trace-table">
                                 <thead><tr><th>Material</th><th class="text-right">base</th><th class="text-right">&times;runs</th><th class="text-right">&times;mod</th><th class="text-right">adjusted</th><th class="text-right">round(2)</th><th class="text-right">final</th></tr></thead>
                                 <tbody>

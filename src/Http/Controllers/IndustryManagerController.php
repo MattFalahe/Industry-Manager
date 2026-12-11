@@ -4,18 +4,28 @@ namespace IndustryManager\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use IndustryManager\Helpers\Decryptor;
+use IndustryManager\Helpers\FacilityBonus;
 use IndustryManager\Helpers\IndustryActivity;
 use IndustryManager\Helpers\IndustryData;
+use IndustryManager\Helpers\IndustrySkill;
 use IndustryManager\Helpers\QueryParam;
 use IndustryManager\Helpers\TypeNames;
 use IndustryManager\Services\BlueprintRepository;
+use IndustryManager\Services\BuildPlanner;
 use IndustryManager\Services\CharacterResolver;
+use IndustryManager\Services\FacilityService;
 use IndustryManager\Services\InventionCalculator;
 use IndustryManager\Services\JobsService;
 use IndustryManager\Services\ProductionCalculator;
 use IndustryManager\Services\ReactionService;
+use IndustryManager\Services\SetupService;
+use IndustryManager\Services\SkillService;
+use IndustryManager\Services\SlotService;
 use IndustryManager\Services\StatusService;
+use IndustryManager\Services\StockService;
 use IndustryManager\Services\StructureService;
 
 /**
@@ -91,34 +101,78 @@ class IndustryManagerController extends Controller
      * Query params: bp (blueprint type id), me (0-10), runs, sub_me, activity.
      * Without bp, shows the picker (the user's blueprints) and an empty state.
      */
-    public function calculator(Request $request, BlueprintRepository $blueprints, ProductionCalculator $calc)
-    {
+    public function calculator(
+        Request $request,
+        BlueprintRepository $blueprints,
+        ProductionCalculator $calc,
+        SetupService $setups,
+        FacilityService $facilities,
+        StockService $stock,
+        SlotService $slots,
+        SkillService $skills,
+        CharacterResolver $resolver
+    ) {
         $sdeReady = IndustryData::isInstalled();
 
         $bp = QueryParam::wholeNumber($request->query('bp'));
-        $me = (int) $request->query('me', 0);
-        $runs = (int) $request->query('runs', 1);
-        $subMe = (int) $request->query('sub_me', 0);
-        $activity = (int) $request->query('activity', IndustryActivity::MANUFACTURING);
+        $activity = (int) $request->query('activity', IndustryActivity::MANUFACTURING) === IndustryActivity::REACTIONS
+            ? IndustryActivity::REACTIONS
+            : IndustryActivity::MANUFACTURING;
+        $runs = max(1, min(100000, (int) $request->query('runs', 1)));
+        // Formulas have no ME or TE to research.
+        $me = $activity === IndustryActivity::REACTIONS ? 0 : max(0, min(10, (int) $request->query('me', 0)));
+        $te = $activity === IndustryActivity::REACTIONS ? 0 : max(0, min(20, (int) $request->query('te', 0)));
 
-        // Clamp inputs to sane ranges.
-        $me = max(0, min(10, $me));
-        $subMe = max(0, min(10, $subMe));
-        $runs = max(1, min(100000, $runs));
+        $setup = $setups->get();
+        $facility = $facilities->resolve($setup);
+        $characterId = $setup['character_id'] ?? $resolver->mainCharacterId();
 
         $tree = null;
         $recipe = null;
+        $plan = null;
         $productName = null;
         $ownedMeOptions = [];
+        $matches = [];
+        $slotRows = [];
+        $rootBonus = FacilityBonus::NONE;
 
         if ($sdeReady && $bp !== null) {
             $recipe = $calc->recipe($bp, $activity);
 
             if ($recipe) {
+                $levels = $characterId ? $skills->levels($characterId) : [];
+                $manufacturing = $calc->buildableMap(IndustryActivity::MANUFACTURING);
+                $reactions = $setup['build_reactions'] ? $calc->buildableMap(IndustryActivity::REACTIONS) : [];
+
+                $planner = fn (array $stockByType) => new BuildPlanner(
+                    fn (int $blueprint, int $act) => $calc->recipe($blueprint, $act),
+                    fn (int $type) => isset($manufacturing[$type])
+                        ? [$manufacturing[$type], IndustryActivity::MANUFACTURING]
+                        : (isset($reactions[$type]) ? [$reactions[$type], IndustryActivity::REACTIONS] : null),
+                    fn (int $act, array $r) => FacilityService::multipliers($facility, $act, $r['product_group_id'] ?? null, $r['product_category_id'] ?? null),
+                    fn (int $act) => IndustrySkill::timeMultiplier($act, $levels),
+                    $stockByType,
+                    [
+                        'component_me' => $setup['component_me'],
+                        'component_te' => $setup['component_te'],
+                        'max_job_seconds' => $setup['max_job_days'] * 86400,
+                    ]
+                );
+
+                // The first pass finds every type the build touches; stock is
+                // read for those alone, then the build is planned around it.
+                $draft = $planner([])->plan($bp, $activity, $runs, $me, $te);
+                if ($draft !== null) {
+                    $types = array_merge(array_column($draft['steps'], 'type_id'), array_column($draft['materials'], 'type_id'));
+                    $plan = $planner($stock->forTypes($types, $setup, $facility['system_id']))->plan($bp, $activity, $runs, $me, $te);
+                }
+
+                $rootBonus = FacilityService::multipliers($facility, $activity, $recipe['product_group_id'] ?? null, $recipe['product_category_id'] ?? null);
+
                 $tree = $calc->tree($bp, [
                     'me' => $me,
                     'runs' => $runs,
-                    'sub_component_me' => $subMe,
+                    'sub_component_me' => $setup['component_me'],
                     'activity_id' => $activity,
                 ]);
 
@@ -126,15 +180,13 @@ class IndustryManagerController extends Controller
                     $productName = TypeNames::nameOf((int) $recipe['product_type_id']);
                 }
 
+                $owned = $blueprints->forUser();
+
                 // Offer the ME levels the user actually owns for this blueprint,
                 // so they can match the calc to a real copy/original.
-                $ownedMeOptions = $blueprints->forUser()
-                    ->where('type_id', $bp)
-                    ->pluck('me')
-                    ->unique()
-                    ->sortDesc()
-                    ->values()
-                    ->all();
+                $ownedMeOptions = $owned->where('type_id', $bp)->pluck('me')->unique()->sortDesc()->values()->all();
+                $matches = $plan ? self::blueprintMatches($plan['steps'], $owned) : [];
+                $slotRows = $slots->forUser();
             }
         }
 
@@ -150,15 +202,54 @@ class IndustryManagerController extends Controller
             'sdeReady' => $sdeReady,
             'bp' => $bp,
             'me' => $me,
+            'te' => $te,
             'runs' => $runs,
-            'subMe' => $subMe,
             'activity' => $activity,
             'recipe' => $recipe,
             'tree' => $tree,
+            'plan' => $plan,
             'productName' => $productName,
             'ownedMeOptions' => $ownedMeOptions,
             'picker' => $picker,
+            'setup' => $setup,
+            'facility' => $facility,
+            'rootBonus' => $rootBonus,
+            'characterName' => $characterId ? DB::table('character_infos')->where('character_id', $characterId)->value('name') : null,
+            'matches' => $matches,
+            'slots' => $slotRows,
         ]);
+    }
+
+    /**
+     * For each step, the blueprints the user owns for it: an original covers
+     * any number of runs, copies only the runs they have left.
+     *
+     * @return array<int,array{originals:int, best_me:?int, best_te:?int, copies:int, copy_runs:int, enough:bool}>
+     */
+    public static function blueprintMatches(array $steps, Collection $owned): array
+    {
+        $out = [];
+        foreach ($steps as $step) {
+            if ($step['runs'] <= 0) {
+                continue;
+            }
+
+            $mine = $owned->where('type_id', $step['blueprint_type_id']);
+            $originals = $mine->where('is_bpo', true);
+            $copies = $mine->where('is_bpo', false);
+            $copyRuns = (int) $copies->sum(fn ($c) => max(0, (int) $c['runs']) * max(1, (int) $c['units']));
+
+            $out[$step['type_id']] = [
+                'originals' => (int) $originals->sum('units'),
+                'best_me' => $mine->isEmpty() ? null : (int) $mine->max('me'),
+                'best_te' => $mine->isEmpty() ? null : (int) $mine->max('te'),
+                'copies' => (int) $copies->sum('units'),
+                'copy_runs' => $copyRuns,
+                'enough' => $originals->isNotEmpty() || $copyRuns >= $step['runs'],
+            ];
+        }
+
+        return $out;
     }
 
     /**
@@ -248,13 +339,16 @@ class IndustryManagerController extends Controller
         ]);
     }
 
-    public function settings(StatusService $status)
+    public function settings(StatusService $status, FacilityService $facilities)
     {
         return view('industry-manager::settings.index', [
             'sde' => $status->sdeStatus(),
             'imports' => $status->importState(),
             'coverage' => $status->recipeCoverage(),
             'cacheDriver' => $status->cacheDriver(),
+            'facilities' => $facilities->facilityList(),
+            'structureTypes' => $facilities->structureTypeChoices(),
+            'rigTypes' => $facilities->rigChoices(),
         ]);
     }
 
@@ -267,7 +361,7 @@ class IndustryManagerController extends Controller
      * Diagnostic page — admin-only, tabbed:
      *   Health Checks (default) / Data Integrity / Imports / Industry Trace
      */
-    public function diagnostic(Request $request, StatusService $status, ProductionCalculator $calc)
+    public function diagnostic(Request $request, StatusService $status, ProductionCalculator $calc, SetupService $setups, FacilityService $facilities)
     {
         // --- Health / Data Integrity / Imports ---
         $sde = $status->sdeStatus();
@@ -281,8 +375,15 @@ class IndustryManagerController extends Controller
         $traceMe = max(0, min(10, (int) $request->query('trace_me', 0)));
         $traceRuns = max(1, min(100000, (int) $request->query('trace_runs', 1)));
         $trace = null;
+        $traceFacility = null;
         if (IndustryData::isInstalled() && $traceBp !== null) {
-            $trace = $calc->trace($traceBp, $traceMe, $traceRuns);
+            $facility = $facilities->resolve($setups->get());
+            $recipe = $calc->recipe($traceBp);
+            $modifier = $recipe
+                ? FacilityService::multipliers($facility, IndustryActivity::MANUFACTURING, $recipe['product_group_id'] ?? null, $recipe['product_category_id'] ?? null)['material']
+                : 1.0;
+            $trace = $calc->trace($traceBp, $traceMe, $traceRuns, IndustryActivity::MANUFACTURING, $modifier);
+            $traceFacility = $facility['found'] ? $facility['name'] : null;
         }
 
         return view('industry-manager::diagnostic.index', [
@@ -295,6 +396,7 @@ class IndustryManagerController extends Controller
             'traceBp' => $traceBp,
             'traceMe' => $traceMe,
             'traceRuns' => $traceRuns,
+            'traceFacility' => $traceFacility,
         ]);
     }
 }

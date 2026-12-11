@@ -5,6 +5,8 @@ return [
     'dashboard' => 'Dashboard',
     'blueprints' => 'Blueprints',
     'calculator' => 'Calculator',
+    'research' => 'Research',
+    'setup' => 'Production Setup',
     'structures' => 'Structures',
     'jobs' => 'Jobs',
     'invention' => 'Invention',

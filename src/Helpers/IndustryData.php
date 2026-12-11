@@ -29,6 +29,9 @@ class IndustryData
     public const TABLE_FILTER_TARGETS = 'industry_manager_sde_filter_targets';
     public const TABLE_STRUCTURE_BONUSES = 'industry_manager_sde_structure_bonuses';
 
+    public const TABLE_SETUPS = 'industry_manager_setups';
+    public const TABLE_FACILITIES = 'industry_manager_facilities';
+
     public const TABLE_IMPORTS = 'industry_manager_sde_imports';
     public const TABLE_STATE = 'industry_manager_sde_state';
 

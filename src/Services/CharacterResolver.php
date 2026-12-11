@@ -109,6 +109,39 @@ class CharacterResolver
     }
 
     /**
+     * The user's own corporations whose hangars and running jobs may count as
+     * stock. Hangar contents say more than blueprints or jobs do, so this
+     * takes its own permission rather than corporation membership.
+     *
+     * @return int[]
+     */
+    public function hangarCorporationIds(): array
+    {
+        $u = $this->user();
+        if (! $u) {
+            return [];
+        }
+
+        return array_values(array_filter(
+            $this->ownCorporationIds(),
+            fn (int $id) => $u->can('corporation.industry_manager_hangars', $id)
+        ));
+    }
+
+    /** The user's main character, or their first one when no main is set. */
+    public function mainCharacterId(): ?int
+    {
+        $own = $this->characterIds();
+        $main = (int) ($this->user()?->main_character_id ?? 0);
+
+        if (in_array($main, $own, true)) {
+            return $main;
+        }
+
+        return $own[0] ?? null;
+    }
+
+    /**
      * May the user view the given corporation's data?
      */
     public function canViewCorporation(int $corporationId): bool

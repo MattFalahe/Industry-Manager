@@ -20,7 +20,6 @@ class SourceTest extends TestCase
     private const EM_DASHES_LEFT = [
         'blueprints/detail.blade.php',
         'blueprints/index.blade.php',
-        'calculator/index.blade.php',
         'calculator/_tree_node.blade.php',
         'invention/index.blade.php',
         'jobs/index.blade.php',

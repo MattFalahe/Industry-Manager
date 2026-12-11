@@ -36,6 +36,25 @@ Route::group([
         'middleware' => 'can:industry-manager.calculate',
     ]);
 
+    // Production setup: facility, skills, component ME/TE, hangars that count
+    Route::get('/setup', [
+        'as' => 'industry-manager.setup',
+        'uses' => 'WorkbenchController@setup',
+        'middleware' => 'can:industry-manager.calculate',
+    ]);
+    Route::post('/setup', [
+        'as' => 'industry-manager.setup.save',
+        'uses' => 'WorkbenchController@saveSetup',
+        'middleware' => 'can:industry-manager.calculate',
+    ]);
+
+    // ME/TE research planner
+    Route::get('/research', [
+        'as' => 'industry-manager.research',
+        'uses' => 'WorkbenchController@research',
+        'middleware' => 'can:industry-manager.calculate',
+    ]);
+
     // Structures (eligible industry structures with resolved rig bonuses)
     Route::get('/structures', [
         'as' => 'industry-manager.structures',
@@ -70,6 +89,16 @@ Route::group([
         'uses' => 'IndustryManagerController@settings',
         'middleware' => 'can:industry-manager.manage',
     ]);
+    Route::post('/settings/facilities', [
+        'as' => 'industry-manager.facilities.add',
+        'uses' => 'WorkbenchController@addFacility',
+        'middleware' => 'can:industry-manager.manage',
+    ]);
+    Route::post('/settings/facilities/{facility_id}/delete', [
+        'as' => 'industry-manager.facilities.delete',
+        'uses' => 'WorkbenchController@deleteFacility',
+        'middleware' => 'can:industry-manager.manage',
+    ])->where('facility_id', '[0-9]{1,10}');
 
     // Help & Documentation
     Route::get('/help', [

@@ -69,6 +69,7 @@ class IndustryManagerServiceProvider extends AbstractSeatPlugin
         $this->mergeConfigFrom(__DIR__ . '/Config/Menu/package.sidebar.php', 'package.sidebar');
 
         $this->registerPermissions(__DIR__ . '/Config/Permissions/industry-manager.permissions.php', 'industry-manager');
+        $this->registerPermissions(__DIR__ . '/Config/Permissions/industry-manager.corporation.permissions.php', 'corporation');
 
         $this->mergeConfigFrom(__DIR__ . '/Config/industry-manager.config.php', 'industry-manager');
 

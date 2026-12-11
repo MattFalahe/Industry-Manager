@@ -4,7 +4,7 @@
 @section('page_header', 'Help & Documentation')
 
 @push('head')
-<link rel="stylesheet" href="{{ asset('vendor/industry-manager/css/industry-manager.css') }}?v=4">
+<link rel="stylesheet" href="{{ asset('vendor/industry-manager/css/industry-manager.css') }}?v=5">
 @endpush
 
 @section('full')
@@ -26,29 +26,47 @@
                 <h4>What's in v1.0.0</h4>
                 <ul class="im-text-muted">
                     <li><strong>Blueprint Library</strong> — your characters' and corporations' blueprints, grouped by type, with originals/copies and best ME/TE.</li>
-                    <li><strong>Production Calculator</strong> — pick a blueprint, set ME and runs, and get the exact material list plus a full recursive build tree down to base materials. The "Base Materials" panel is your shopping list.</li>
-                    <li><strong>Production Tree</strong> — expand/collapse each buildable sub-component to see the whole manufacturing chain.</li>
+                    <li><strong>Production Setup</strong> — where you build, whose skills count, the ME and TE of your components, and which hangars hold your stock. Saved per user and used on every calculation.</li>
+                    <li><strong>Production Calculator</strong> — pick a blueprint, set runs, ME and TE, and get every build step in the order it can run, with your facility's bonuses applied. Each step shows what your hangars and running jobs already cover, how many runs and jobs are left, which of your blueprints fit, and whether it can start now. The Materials panel is your shopping list, and copies straight into the in-game Multibuy window.</li>
+                    <li><strong>Job Slots</strong> — how many manufacturing, science and reaction jobs each of your characters can run, and how many are free.</li>
+                    <li><strong>Research Planner</strong> — how long an original takes to research from its ME and TE now to where you want them, level by level.</li>
+                    <li><strong>Recipe Tree</strong> — expand/collapse each buildable sub-component to see the whole manufacturing chain.</li>
                     <li><strong>Structures</strong> — your corporation's Engineering Complexes, Refineries and faction Fortizars, their fitted rigs, and the material, time and cost bonuses each one gives at the security of the system it stands in.</li>
                     <li><strong>Invention &amp; Reactions</strong> — T2 invention chances and the datacores each attempt needs, and reaction formulas.</li>
                     <li><strong>Jobs</strong> and <strong>Planetary Industry</strong> — your industry jobs (running and ready ones first, then history), colonies, extractors, schematics and PI projects.</li>
                 </ul>
 
                 <h4>How material quantities are calculated</h4>
-                <p class="im-text-muted">Per material, Industry Manager uses EVE's formula: <code>required = max(runs, ceil(round(baseQuantity &times; runs &times; (1 - ME/100), 2)))</code>. Deeper components in the tree use the "Sub-build ME" you choose (default 0). The calculator does not apply structure and rig bonuses yet; the Structures page shows what yours are worth.</p>
+                <p class="im-text-muted">Per material, per job, Industry Manager uses EVE's formula: <code>required = max(runs, ceil(round(baseQuantity &times; runs &times; (1 - ME/100) &times; facility, 2)))</code>, where <em>facility</em> is your structure's material bonus times that of each rig that covers what the job makes. Parts the build makes for itself use the component ME and TE from your setup.</p>
+                <p class="im-text-muted">Demand for a part is added up across every branch before its runs are worked out, so two branches that each need 30 of something made 100 at a time share one run. A build longer than the job length in your setup is split into even jobs, and each job's materials are rounded on their own, the way the game rounds them.</p>
+
+                <h4>How stock is counted</h4>
+                <ul class="im-text-muted">
+                    <li><strong>Hangars:</strong> your characters' item hangars, and containers in them, if your setup counts them. Corporation hangar divisions count only where your setup ticks them, and only with the <em>Industry Manager: count corporation hangars</em> permission for that corporation. A corporation's CEO and directors hold it already.</li>
+                    <li><strong>Running jobs:</strong> what open manufacturing and reaction jobs will deliver, including finished ones not yet delivered. It counts after what is already in your hangars.</li>
+                    <li><strong>Not counted:</strong> ship cargo, deliveries, asset safety, and anything outside the facility's system if your setup says to count that system only.</li>
+                    <li>All of it comes from SeAT's last sync, so a hangar emptied in the last hour can still look full.</li>
+                    <li>The item you are calculating is never taken off its own job: the runs you ask for are the runs you get.</li>
+                </ul>
+
+                <h4>Job slots and job time</h4>
+                <p class="im-text-muted">Slots come from Mass Production and Advanced Mass Production, Laboratory Operation and Advanced Laboratory Operation, and Mass Reactions and Advanced Mass Reactions: one of each kind, plus one per level. A finished job holds its slot until it is delivered. Job time uses the TE you set, your facility's time bonus, and the skills of the character your setup names: Industry and Advanced Industry for manufacturing, Reactions for reactions, Metallurgy, Research and Science for ME research, TE research and copying.</p>
 
                 <h4>How structure and rig bonuses work</h4>
                 <p class="im-text-muted">A structure's own bonus is the same everywhere. A rig's bonus depends on the system's security, and not every rig scales the same way: most engineering rigs are worth 1.9&times; their base in low-sec and 2.1&times; in null-sec and wormholes, reaction rigs 1.1&times; in null, and Thukker rigs pay off only in low-sec. Industry Manager reads each rig's scaling from CCP's data rather than assuming one rule for all.</p>
 
                 <h4>Coming next</h4>
                 <ul class="im-text-muted">
-                    <li><strong>Structure and rig bonuses in the calculator</strong> — pick where you build and get quantities and times with your structure's bonuses applied.</li>
                     <li><strong>ISK valuation</strong> — material cost, product value, and build-vs-buy, via Manager Core pricing.</li>
+                    <li><strong>Job install fees</strong> — what each job costs to start where you build.</li>
                 </ul>
 
                 <h4>For plugin administrators</h4>
                 <ul class="im-text-muted">
                     <li><strong>No ESI calls</strong> from this plugin. SeAT does the syncing; Industry Manager only reads, apart from fetching CCP's static data from <code>developers.eveonline.com</code>.</li>
                     <li><strong>Blueprints</strong> come from SeAT's <code>character_blueprints</code> / <code>corporation_blueprints</code>. If a page is empty, SeAT may still be syncing — check SeAT's status page.</li>
+                    <li><strong>Facilities:</strong> structures your corporations own are picked up with their fitted rigs. Add the ones your members use but don't own, with their rigs, on the Settings page; every user can then pick them in their setup.</li>
+                    <li><strong>Corporation hangars</strong> need the <em>Industry Manager: count corporation hangars</em> permission, a corporation permission, so a role can limit it to chosen corporations.</li>
                     <li><strong>Diagnostic</strong> lives at <code>/industry-manager/diagnostic</code> (admin-only, not in the sidebar): health checks for the static data, row counts per table, the import history, and a line-by-line material trace.</li>
                 </ul>
 

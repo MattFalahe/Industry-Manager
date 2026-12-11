@@ -16,17 +16,23 @@ class IndustryActivity
     public const RESEARCH_ME = 4;   // Researching Material Efficiency
     public const COPYING = 5;
     public const INVENTION = 8;
-    public const REACTIONS = 11;    // Modern (Athanor/Tatara) reactions
+    public const REACTIONS = 11;    // Reactions, as CCP's static data files them
 
     /**
-     * Legacy / defunct activity IDs we recognise for labelling old jobs but
-     * do not actively calculate for:
+     * Reactions, as ESI reports a running or finished job. The static data
+     * files reaction formulas under 11, but a reaction job comes back from
+     * ESI as 9, so job tables carry 9 and recipe tables 11.
+     */
+    public const JOB_REACTIONS = 9;
+
+    /**
+     * Retired activity IDs we recognise for labelling old jobs but do not
+     * calculate for:
      *   2  = Researching Technology (removed)
      *   6  = Duplicating (removed)
      *   7  = Reverse Engineering (removed with T3 rework)
-     *   9  = Reactions (old POS simple reactions; superseded by 11)
      */
-    public const LEGACY = [2, 6, 7, 9];
+    public const LEGACY = [2, 6, 7];
 
     /**
      * Activities this plugin actively calculates production for in v1.
@@ -53,8 +59,14 @@ class IndustryActivity
             2 => 'Technology Research (legacy)',
             6 => 'Duplicating (legacy)',
             7 => 'Reverse Engineering (legacy)',
-            9 => 'Reactions (legacy POS)',
+            self::JOB_REACTIONS => 'Reactions',
         ][$activityId] ?? ('Activity #' . $activityId);
+    }
+
+    /** The activity a job's recipe is filed under in the static data. */
+    public static function recipeActivity(int $jobActivityId): int
+    {
+        return $jobActivityId === self::JOB_REACTIONS ? self::REACTIONS : $jobActivityId;
     }
 
     /**
@@ -69,6 +81,7 @@ class IndustryActivity
             self::COPYING => 'fas fa-copy',
             self::INVENTION => 'fas fa-flask',
             self::REACTIONS => 'fas fa-atom',
+            self::JOB_REACTIONS => 'fas fa-atom',
         ][$activityId] ?? 'fas fa-cog';
     }
 }
