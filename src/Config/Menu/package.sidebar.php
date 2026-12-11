@@ -31,6 +31,13 @@ return [
                 'permission' => 'industry-manager.calculate',
             ],
             [
+                'name'  => 'What to Build',
+                'label' => 'industry-manager::menu.opportunities',
+                'icon'  => 'fas fa-chart-line',
+                'route' => 'industry-manager.opportunities',
+                'permission' => 'industry-manager.calculate',
+            ],
+            [
                 'name'  => 'Research',
                 'label' => 'industry-manager::menu.research',
                 'icon'  => 'fas fa-microscope',

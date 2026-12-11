@@ -77,6 +77,76 @@
                     </div>
                 </div>
             </div>
+
+            <div class="card card-dark">
+                <div class="card-header">
+                    <h4 class="card-title mb-0"><i class="fas fa-balance-scale mr-2"></i> Buy or make</h4>
+                </div>
+                <div class="card-body">
+                    @if(!$pricesAvailable)
+                        <p class="im-text-muted mb-0">With Manager Core installed, this shows whether each step is cheaper to buy or to make.</p>
+                    @elseif(!$market)
+                        <p class="im-text-muted mb-0">Enable a market in Manager Core, then pick it on the <a href="{{ route('industry-manager.setup') }}">Production Setup</a> page.</p>
+                    @else
+                        @php
+                            $isk = fn ($v) => $v === null ? 'no price' : \IndustryManager\Helpers\Format::isk((float) $v);
+                            $top = $costs[$tree['root']['type_id']] ?? null;
+                        @endphp
+                        <form method="GET" action="{{ route('industry-manager.pi.schematics') }}" class="form-inline mb-3">
+                            <input type="hidden" name="out" value="{{ $tree['root']['type_id'] }}">
+                            <input type="hidden" name="qty" value="{{ $tree['root']['quantity'] }}">
+                            <label class="mr-2" for="im-pi-customs">Customs office tax</label>
+                            <input type="number" id="im-pi-customs" name="customs" class="form-control form-control-sm mr-1" style="width: 6rem" min="0" max="100" step="0.1" value="{{ $customs }}">
+                            <span class="mr-2">%</span>
+                            <button type="submit" class="btn btn-sm btn-im-primary">Apply</button>
+                        </form>
+                        @if($top && $top['cost'] !== null)
+                            <p>
+                                {{ number_format($tree['root']['quantity']) }} {{ $top['name'] }}:
+                                <strong>{{ $isk($top['cost'] * $tree['root']['quantity']) }}</strong>
+                                {{ $top['choice'] === 'buy' ? 'to buy, cheaper than making it' : 'to make, cheaper than buying it' }}
+                                @if($top['buy'] !== null && $top['make'] !== null)
+                                    (saves {{ $isk(abs($top['buy'] - $top['make']) * $tree['root']['quantity']) }}).
+                                @endif
+                            </p>
+                        @endif
+                        <table class="table im-table im-table-compact">
+                            <thead>
+                                <tr>
+                                    <th>Tier</th>
+                                    <th>Material</th>
+                                    <th class="text-right">Buy a unit</th>
+                                    <th class="text-right">Make a unit</th>
+                                    <th class="text-right">Customs in that</th>
+                                    <th class="text-right">Cheaper</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach($costs as $c)
+                                    <tr>
+                                        <td><span class="im-tier-badge im-tier-{{ $c['tier'] ?? 'x' }}">{{ \IndustryManager\Helpers\PiTier::shortLabel($c['tier'] ?? null) }}</span></td>
+                                        <td>{{ $c['name'] }}</td>
+                                        <td class="text-right">{{ $isk($c['buy']) }}</td>
+                                        <td class="text-right">{{ $c['made'] ? $isk($c['make']) : 'extracted' }}</td>
+                                        <td class="text-right">{{ $c['made'] ? $isk($c['tax']) : '' }}</td>
+                                        <td class="text-right">
+                                            @if($c['made'] && $c['cost'] !== null)
+                                                <span class="im-badge {{ $c['choice'] === 'make' ? 'im-step-ready' : '' }}">{{ $c['choice'] === 'make' ? 'Make' : 'Buy' }}</span>
+                                            @endif
+                                        </td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                        <p class="im-text-muted mb-0">
+                            <i class="fas fa-info-circle mr-1"></i>
+                            Prices are from {{ $market['name'] }}. Making a unit counts each input at whichever is cheaper, importing every processed input and exporting the output through a customs office.
+                            Raw materials are extracted where they're processed, so they pay no import, and they're counted at what they'd sell for.
+                            Tax is a percentage of CCP's fixed value for each tier, and an import pays half the rate.
+                        </p>
+                    @endif
+                </div>
+            </div>
         @else
             <div class="card card-dark">
                 <div class="card-header"><h3 class="card-title mb-0"><i class="fas fa-sitemap mr-2"></i> PI Schematics</h3></div>

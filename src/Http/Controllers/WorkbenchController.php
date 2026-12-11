@@ -8,22 +8,29 @@ use Illuminate\Support\Facades\DB;
 use IndustryManager\Helpers\IndustryActivity;
 use IndustryManager\Helpers\IndustryData;
 use IndustryManager\Helpers\IndustrySkill;
+use IndustryManager\Helpers\MarketTax;
 use IndustryManager\Helpers\QueryParam;
 use IndustryManager\Helpers\ResearchLevels;
 use IndustryManager\Services\BlueprintRepository;
+use IndustryManager\Services\BuildTools;
 use IndustryManager\Services\CharacterResolver;
 use IndustryManager\Services\FacilityService;
+use IndustryManager\Services\OpportunityService;
 use IndustryManager\Services\PriceService;
+use IndustryManager\Services\ProductionCalculator;
 use IndustryManager\Services\SetupService;
 use IndustryManager\Services\SkillService;
 
 /**
  * The production setup every calculation starts from, the research planner,
- * and the facilities admins add for structures the corporation uses but
- * doesn't own.
+ * the ranked list of what to build, and the facilities admins add for
+ * structures the corporation uses but doesn't own.
  */
 class WorkbenchController extends Controller
 {
+    /** How few sell orders a product may have and still be ranked, unless the user asks otherwise. */
+    public const MINIMUM_SELL_ORDERS = 5;
+
     public function setup(SetupService $setups, FacilityService $facilities, CharacterResolver $resolver, PriceService $prices)
     {
         $setup = $setups->get();
@@ -58,7 +65,7 @@ class WorkbenchController extends Controller
         return redirect()->route('industry-manager.setup')->with('success', 'Setup saved.');
     }
 
-    public function research(Request $request, BlueprintRepository $blueprints, SetupService $setups, FacilityService $facilities, SkillService $skills, CharacterResolver $resolver)
+    public function research(Request $request, BlueprintRepository $blueprints, SetupService $setups, FacilityService $facilities, SkillService $skills, CharacterResolver $resolver, ProductionCalculator $calc, PriceService $prices)
     {
         $bp = QueryParam::wholeNumber($request->query('bp'));
         $owned = $bp !== null ? $blueprints->forUser()->where('type_id', $bp) : collect();
@@ -101,6 +108,12 @@ class WorkbenchController extends Controller
                         'levels' => ResearchLevels::span((int) $times[$activity], $from, $to, $multiplier),
                     ];
                 }
+
+                $market = $prices->marketFor($setup['market']);
+                if ($market !== null && isset($plan['lines'][IndustryActivity::RESEARCH_ME])) {
+                    $plan['savings'] = $this->researchSavings($calc, $prices, $market, $setup, $facility, $levels, $bp, $fromMe, $plan['lines'][IndustryActivity::RESEARCH_ME]['levels']);
+                    $plan['market'] = $market;
+                }
             }
         }
 
@@ -116,6 +129,91 @@ class WorkbenchController extends Controller
             'facility' => $facility,
             'characterName' => $characterId ? ($this->characterNames([$characterId])[$characterId] ?? null) : null,
             'picker' => $blueprints->groupByType($blueprints->forUser()->where('is_bpo', true)),
+        ]);
+    }
+
+    /**
+     * What a run's materials cost at each researched ME level, against the
+     * level the blueprint starts from. Research itself costs only its install
+     * fee, so this is what it buys.
+     *
+     * @return array<int, ?float> ISK saved a run, by ME level
+     */
+    private function researchSavings(ProductionCalculator $calc, PriceService $prices, array $market, array $setup, array $facility, array $levels, int $bp, int $fromMe, array $rows): array
+    {
+        $tools = new BuildTools($calc, $setup, $facility, $levels);
+        $recipe = $tools->recipe($bp, IndustryActivity::MANUFACTURING);
+        if (! $recipe) {
+            return [];
+        }
+
+        $draft = $tools->plan(fn (int $t) => $tools->how($t), $bp, IndustryActivity::MANUFACTURING, 1, $fromMe, 0);
+        $types = BuildTools::typesOf($draft);
+        $quotes = $prices->quotes($types, $market['key']);
+        $prices->hold($types, $market['key']);
+        $side = $setup['material_price'];
+        $costing = $tools->costing(fn (int $t) => PriceService::unit($quotes[$t] ?? null, $side));
+
+        $perRun = max(1, (int) ($recipe['product_quantity'] ?? 1));
+        $start = $costing->perUnit($recipe, IndustryActivity::MANUFACTURING, $fromMe);
+        $savings = [];
+        foreach ($rows as $row) {
+            $at = $costing->perUnit($recipe, IndustryActivity::MANUFACTURING, (int) $row['level']);
+            $savings[(int) $row['level']] = $start !== null && $at !== null ? ($start - $at) * $perRun : null;
+        }
+
+        return $savings;
+    }
+
+    public function opportunities(
+        Request $request,
+        BlueprintRepository $blueprints,
+        ProductionCalculator $calc,
+        SetupService $setups,
+        FacilityService $facilities,
+        SkillService $skills,
+        CharacterResolver $resolver,
+        PriceService $prices
+    ) {
+        $minimumOrders = is_numeric($request->query('orders')) ? max(0, min(1000, (int) $request->query('orders'))) : self::MINIMUM_SELL_ORDERS;
+        $setup = $setups->get();
+        $market = $prices->marketFor($setup['market']);
+        $result = null;
+
+        if ($market !== null && IndustryData::isInstalled()) {
+            $characterId = $setup['character_id'] ?? $resolver->mainCharacterId();
+            $levels = $characterId ? $skills->levels($characterId) : [];
+            $tools = new BuildTools($calc, $setup, $facilities->resolve($setup), $levels);
+            $opportunities = new OpportunityService($tools);
+
+            $owned = $blueprints->groupByType($blueprints->forUser());
+            $types = $opportunities->typesFor($owned->pluck('type_id')->all());
+            $quotes = $prices->quotes($types, $market['key']);
+            $prices->hold($types, $market['key']);
+
+            $buySide = $setup['material_price'];
+            $sellSide = $setup['product_price'];
+            $taxCharacter = $setup['seller_character_id'] ?? $characterId;
+            $keep = MarketTax::keep(MarketTax::rates($taxCharacter ? $skills->levels($taxCharacter) : [], $setup, $market['structure']));
+
+            $result = $opportunities->rank(
+                $owned,
+                $tools->costing(fn (int $type) => PriceService::unit($quotes[$type] ?? null, $buySide)),
+                fn (int $type) => PriceService::unit($quotes[$type] ?? null, $sellSide),
+                fn (int $type) => $quotes[$type]['sell_orders'] ?? null,
+                $keep,
+                IndustrySkill::timeMultiplier(IndustryActivity::MANUFACTURING, $levels),
+                $minimumOrders
+            );
+            $result['keep'] = $keep;
+        }
+
+        return view('industry-manager::opportunities.index', [
+            'market' => $market,
+            'result' => $result,
+            'minimumOrders' => $minimumOrders,
+            'pricesAvailable' => $prices->available(),
+            'sdeReady' => IndustryData::isInstalled(),
         ]);
     }
 

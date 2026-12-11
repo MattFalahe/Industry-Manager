@@ -6,8 +6,11 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use IndustryManager\Helpers\IndustryData;
 use IndustryManager\Helpers\QueryParam;
+use IndustryManager\Services\PiCosting;
 use IndustryManager\Services\PiSchematicService;
 use IndustryManager\Services\PlanetaryService;
+use IndustryManager\Services\PriceService;
+use IndustryManager\Services\SetupService;
 
 /**
  * PlanetaryController — Planetary Industry pages.
@@ -45,7 +48,7 @@ class PlanetaryController extends Controller
      * PI Schematics — searchable schematic catalogue + recursive P4->P0 input
      * tree for a chosen output.
      */
-    public function schematics(Request $request, PiSchematicService $svc)
+    public function schematics(Request $request, PiSchematicService $svc, SetupService $setups, PriceService $prices)
     {
         $piReady = IndustryData::isPiInstalled();
 
@@ -62,6 +65,37 @@ class PlanetaryController extends Controller
             }
         }
 
+        // Customs offices charge what their owner sets; 10% is high sec's
+        // own share before the owner adds theirs.
+        $customs = is_numeric($request->query('customs')) ? max(0.0, min(100.0, (float) $request->query('customs'))) : 10.0;
+        $market = null;
+        $costs = [];
+        if ($tree !== null) {
+            $setup = $setups->get();
+            $market = $prices->marketFor($setup['market']);
+            if ($market !== null) {
+                $types = [];
+                $walk = function (array $node) use (&$walk, &$types) {
+                    $types[$node['type_id']] = $node;
+                    foreach ($node['children'] as $child) {
+                        $walk($child);
+                    }
+                };
+                $walk($tree['root']);
+
+                $quotes = $prices->quotes(array_keys($types), $market['key']);
+                $prices->hold(array_keys($types), $market['key']);
+                $side = $setup['material_price'];
+                $costing = new PiCosting(fn (int $t) => $svc->recipeForOutput($t), fn (int $t) => PriceService::unit($quotes[$t] ?? null, $side), $customs);
+
+                // Highest tier first: the product, then what goes into it.
+                uasort($types, fn ($a, $b) => ($b['tier'] ?? -1) <=> ($a['tier'] ?? -1) ?: strcmp($a['name'], $b['name']));
+                foreach ($types as $id => $node) {
+                    $costs[$id] = ['name' => $node['name'], 'tier' => $node['tier']] + $costing->unit($id);
+                }
+            }
+        }
+
         return view('industry-manager::pi.schematics', [
             'piReady' => $piReady,
             'out' => $out,
@@ -69,6 +103,10 @@ class PlanetaryController extends Controller
             'recipe' => $recipe,
             'tree' => $tree,
             'schematics' => $piReady ? $svc->allSchematics() : collect(),
+            'market' => $market,
+            'costs' => $costs,
+            'customs' => $customs,
+            'pricesAvailable' => $prices->available(),
         ]);
     }
 }

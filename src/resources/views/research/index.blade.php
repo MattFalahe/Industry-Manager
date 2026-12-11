@@ -103,7 +103,15 @@
                                     </p>
                                     <table class="table im-table im-table-compact">
                                         <thead>
-                                            <tr><th>Level</th><th class="text-right">This level</th><th class="text-right">Running total</th></tr>
+                                            @php $savings = $line['step'] === 1 ? ($plan['savings'] ?? null) : null; @endphp
+                                            <tr>
+                                                <th>Level</th>
+                                                <th class="text-right">This level</th>
+                                                <th class="text-right">Running total</th>
+                                                @if($savings !== null)
+                                                    <th class="text-right">Saved a run</th>
+                                                @endif
+                                            </tr>
                                         </thead>
                                         <tbody>
                                             @foreach($line['levels'] as $l)
@@ -111,6 +119,9 @@
                                                     <td>{{ $line['step'] === 2 ? 'TE ' . ($l['level'] * 2) : 'ME ' . $l['level'] }}</td>
                                                     <td class="text-right">{{ \IndustryManager\Helpers\Format::duration($l['seconds']) }}</td>
                                                     <td class="text-right">{{ \IndustryManager\Helpers\Format::duration($l['cumulative']) }}</td>
+                                                    @if($savings !== null)
+                                                        <td class="text-right">{{ ($savings[$l['level']] ?? null) === null ? 'no price' : \IndustryManager\Helpers\Format::isk($savings[$l['level']]) }}</td>
+                                                    @endif
                                                 </tr>
                                             @endforeach
                                         </tbody>
@@ -118,6 +129,9 @@
                                     <p class="im-text-muted mb-0">
                                         Level 1 takes {{ \IndustryManager\Helpers\Format::duration($line['base']) }} before skills and facility.
                                         Your skills and facility make each level {{ \IndustryManager\Helpers\Format::percent((1 - $line['multiplier']) * 100) }}% faster.
+                                        @if($savings !== null)
+                                            Saved a run is what one run's materials cost less than at ME {{ $fromMe }}, at {{ $plan['market']['name'] }}. Research costs only its install fee, which isn't counted yet.
+                                        @endif
                                     </p>
                                 @endif
                             </div>

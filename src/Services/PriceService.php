@@ -148,6 +148,7 @@ class PriceService
             'buy' => $buy ? $positive($buy['max'] ?? null) : null,
             'sell_volume' => $sell ? $count($sell['volume'] ?? null) : null,
             'buy_volume' => $buy ? $count($buy['volume'] ?? null) : null,
+            'sell_orders' => $sell ? $count($sell['order_count'] ?? null) : null,
             'updated_at' => $when instanceof \DateTimeInterface ? $when->format(\DateTimeInterface::ATOM) : ($when !== null ? (string) $when : null),
         ];
     }

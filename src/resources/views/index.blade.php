@@ -63,10 +63,17 @@
                         <span class="im-quicklink-title">Production Calculator</span>
                         <span class="im-quicklink-sub">Materials &amp; build tree at your ME/TE</span>
                     </a>
+                    @can('industry-manager.calculate')
+                        <a href="{{ route('industry-manager.opportunities') }}" class="im-quicklink">
+                            <i class="fas fa-chart-line"></i>
+                            <span class="im-quicklink-title">What to Build</span>
+                            <span class="im-quicklink-sub">Your blueprints ranked by profit a day</span>
+                        </a>
+                    @endcan
                     <a href="{{ route('industry-manager.structures') }}" class="im-quicklink">
                         <i class="fas fa-building"></i>
                         <span class="im-quicklink-title">Structures</span>
-                        <span class="im-quicklink-sub">Rigs &amp; bonuses (coming soon)</span>
+                        <span class="im-quicklink-sub">Your structures, their rigs and bonuses</span>
                     </a>
                 </div>
             </div>

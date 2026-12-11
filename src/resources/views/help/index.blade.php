@@ -29,11 +29,13 @@
                     <li><strong>Production Setup</strong> — where you build, whose skills count, the ME and TE of your components, and which hangars hold your stock. Saved per user and used on every calculation.</li>
                     <li><strong>Production Calculator</strong> — pick a blueprint, set runs, ME and TE, and get every build step in the order it can run, with your facility's bonuses applied. Each step shows what your hangars and running jobs already cover, how many runs and jobs are left, which of your blueprints fit, and whether it can start now. The Materials panel is your shopping list, and copies straight into the in-game Multibuy window.</li>
                     <li><strong>Job Slots</strong> — how many manufacturing, science and reaction jobs each of your characters can run, and how many are free.</li>
-                    <li><strong>Research Planner</strong> — how long an original takes to research from its ME and TE now to where you want them, level by level.</li>
+                    <li><strong>What to Build</strong> — every blueprint you can use, ranked by profit a day, with products on thin markets held back so one odd order can't top the list.</li>
+                    <li><strong>Research Planner</strong> — how long an original takes to research from its ME and TE now to where you want them, level by level, and what each ME level saves on a run.</li>
                     <li><strong>Recipe Tree</strong> — expand/collapse each buildable sub-component to see the whole manufacturing chain.</li>
                     <li><strong>Structures</strong> — your corporation's Engineering Complexes, Refineries and faction Fortizars, their fitted rigs, and the material, time and cost bonuses each one gives at the security of the system it stands in.</li>
-                    <li><strong>Invention &amp; Reactions</strong> — T2 invention chances and the datacores each attempt needs, and reaction formulas.</li>
-                    <li><strong>Jobs</strong> and <strong>Planetary Industry</strong> — your industry jobs (running and ready ones first, then history), colonies, extractors, schematics and PI projects.</li>
+                    <li><strong>Invention</strong> — every decryptor side by side: the chance with your skills, the copy you get, and what a T2 unit costs and earns.</li>
+                    <li><strong>Reactions</strong> — every formula at your facility and skills, ranked by profit a day, with alchemy valued as what it refines into.</li>
+                    <li><strong>Jobs</strong> and <strong>Planetary Industry</strong> — your industry jobs (running and ready ones first, then history), colonies, extractors, schematics with buy or make for every step, and PI projects.</li>
                 </ul>
 
                 <h4>How material quantities are calculated</h4>
@@ -60,10 +62,17 @@
                 <p class="im-text-muted">Sales tax is 7.5%, less 11% of it per level of Accounting. The broker fee at an NPC station is 3%, less 0.3 points per level of Broker Relations, and never below 1%. Standings lower it further, so if you know your real fee, enter it on the Setup page. A player structure's owner sets its own fee, which Industry Manager can't see, so enter that there too. Buying through buy orders and selling through a sell order each pay the broker fee.</p>
                 <p class="im-text-muted">Every part is built unless buying it is cheaper, and you can switch any part from the Build Steps and Materials lists. A part with an input that has no price is built, since there's nothing to compare.</p>
 
+                <h4>Invention, reactions and planetary industry in ISK</h4>
+                <p class="im-text-muted">Invention chance is CCP's base chance, raised by 1/40 per level of the encryption skill and 1/30 per level of each datacore skill, times the decryptor's modifier. The cost of a T2 unit counts the failed attempts: one attempt's datacores and decryptor, divided by the chance, spread across the copy's runs, plus the materials at the copy's ME. The T1 copy each attempt uses isn't priced, since most people copy their own.</p>
+                <p class="im-text-muted">Reactions use your facility's material and time bonus and your Reactions skill. Alchemy's unrefined output hardly trades, so it's valued as what it refines into, at a reprocessing yield you set on the Reactions page. A structure refines at 50% before its rigs and your skills.</p>
+                <p class="im-text-muted">Planetary industry compares buying each step with making it from inputs, each bought or made whichever is cheaper. Customs offices tax a percentage of CCP's fixed value for each tier (5 ISK for raw materials, 400 for P1, 7,200 for P2, 60,000 for P3 and 1,200,000 for P4), and an import pays half the export rate. The owner sets the rate, so enter yours. Raw materials are taken as extracted where they're processed, so they pay no import.</p>
+
+                <h4>What to Build</h4>
+                <p class="im-text-muted">Each blueprint is costed at its best ME and TE, with every part built or bought the way the calculator would choose, and ranked by the profit a day of the final job's slot. Manager Core records what's listed on a market, not what trades, so a product with fewer sell orders than you set (5 to start with) goes under Thin markets instead of the ranking. Blueprints with a missing price wait under Not priced yet; Manager Core fetches what's missing, so most fill in within minutes.</p>
+
                 <h4>Coming next</h4>
                 <ul class="im-text-muted">
-                    <li><strong>Invention, reactions and planetary industry in ISK</strong>, and a ranked list of what your blueprints can build.</li>
-                    <li><strong>Job install fees</strong> — what each job costs to start where you build.</li>
+                    <li><strong>Job install fees</strong> — what each job costs to start where you build, and so how many runs a round of research takes to pay for itself.</li>
                 </ul>
 
                 <h4>For plugin administrators</h4>

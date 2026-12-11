@@ -34,13 +34,14 @@ class MarketPricingTest extends TestCase
     {
         $quote = PriceService::quote([
             'buy' => ['min' => 1.0, 'max' => 95.5, 'volume' => 1200, 'updated_at' => '2026-12-11 10:00:00'],
-            'sell' => ['min' => 101.25, 'max' => 400.0, 'volume' => 800, 'updated_at' => '2026-12-11 10:00:00'],
+            'sell' => ['min' => 101.25, 'max' => 400.0, 'volume' => 800, 'order_count' => 37, 'updated_at' => '2026-12-11 10:00:00'],
         ]);
 
         $this->assertSame(101.25, $quote['sell']);
         $this->assertSame(95.5, $quote['buy']);
         $this->assertSame(800, $quote['sell_volume']);
         $this->assertSame(1200, $quote['buy_volume']);
+        $this->assertSame(37, $quote['sell_orders']);
         $this->assertSame('2026-12-11 10:00:00', $quote['updated_at']);
     }
 
@@ -50,7 +51,7 @@ class MarketPricingTest extends TestCase
 
         $this->assertNull($quote['sell']);
         $this->assertNull($quote['buy']);
-        $this->assertSame(['sell' => null, 'buy' => null, 'sell_volume' => null, 'buy_volume' => null, 'updated_at' => null], PriceService::quote(null));
+        $this->assertSame(['sell' => null, 'buy' => null, 'sell_volume' => null, 'buy_volume' => null, 'sell_orders' => null, 'updated_at' => null], PriceService::quote(null));
     }
 
     public function test_one_price_from_a_quote(): void

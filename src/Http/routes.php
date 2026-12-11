@@ -48,6 +48,13 @@ Route::group([
         'middleware' => 'can:industry-manager.calculate',
     ]);
 
+    // Owned blueprints ranked by what building from them earns
+    Route::get('/opportunities', [
+        'as' => 'industry-manager.opportunities',
+        'uses' => 'WorkbenchController@opportunities',
+        'middleware' => 'can:industry-manager.calculate',
+    ]);
+
     // ME/TE research planner
     Route::get('/research', [
         'as' => 'industry-manager.research',
