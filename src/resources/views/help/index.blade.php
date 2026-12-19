@@ -10,6 +10,8 @@
 @section('full')
 <div class="industry-manager-wrapper">
     <div class="industry-manager">
+        @include('industry-manager::help.partials.partner-card')
+
         <div class="card card-dark">
             <div class="card-header">
                 <h3 class="card-title"><i class="fas fa-question-circle mr-2"></i> Help &amp; Documentation</h3>
