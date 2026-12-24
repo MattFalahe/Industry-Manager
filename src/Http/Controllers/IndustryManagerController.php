@@ -93,9 +93,21 @@ class IndustryManagerController extends Controller
             \Illuminate\Support\Facades\Log::warning('[Industry Manager] blueprint list failed: ' . $e->getMessage());
         }
 
+        // The table is built in the browser from bare values: a page of
+        // finished markup for every type owned runs to megabytes.
+        $rows = $grouped->map(fn ($g) => [
+            $g['type_id'],
+            $g['type_name'],
+            (int) $g['bpo_count'],
+            (int) $g['bpc_count'],
+            (int) $g['best_me'],
+            (int) $g['best_te'],
+            implode(', ', array_slice($g['owners'], 0, 3)) . (count($g['owners']) > 3 ? ' +' . (count($g['owners']) - 3) : ''),
+        ])->values()->all();
+
         return view('industry-manager::blueprints.index', [
             'sdeReady' => $sdeReady,
-            'groups' => $grouped,
+            'rows' => $rows,
             'ownerFilter' => $ownerType,
             'totalBlueprints' => $flat->sum('units'),
         ]);
@@ -104,7 +116,9 @@ class IndustryManagerController extends Controller
     /**
      * Production calculator + tree visualizer.
      *
-     * Query params: bp (blueprint type id), me (0-10), runs, sub_me, activity.
+     * Query params: bp (blueprint type id), me (0-10), te (0-20), runs, activity,
+     * buy[] and build[] (parts the user chose to buy or build) with chosen_for
+     * (the blueprint those choices were made on).
      * Without bp, shows the picker (the user's blueprints) and an empty state.
      */
     public function calculator(
@@ -138,13 +152,13 @@ class IndustryManagerController extends Controller
         $recipe = null;
         $plan = null;
         $productName = null;
-        $ownedMeOptions = [];
+        $ownedLevels = [];
         $matches = [];
         $slotRows = [];
         $rootBonus = FacilityBonus::NONE;
         $costing = null;
         $pricing = null;
-        $overrides = self::overrides($request);
+        $overrides = self::overrides($request, $bp);
 
         if ($sdeReady && $bp !== null) {
             $recipe = $calc->recipe($bp, $activity);
@@ -167,13 +181,17 @@ class IndustryManagerController extends Controller
                         $prices->hold($types, $market['key']);
                     }
 
-                    $materialSide = $setup['material_price'];
-                    $costing = $tools->costing(fn (int $type) => PriceService::unit($quotes[$type] ?? null, $materialSide), $overrides);
+                    // Buying a part through a buy order pays the broker fee, so
+                    // the fee has a say in whether buying is the cheaper way.
+                    $taxCharacter = $setup['seller_character_id'] ?? $characterId;
+                    $taxLevels = $taxCharacter ? $skills->levels($taxCharacter) : [];
+                    $taxes = MarketTax::rates($taxLevels, $setup, $market['structure'] ?? false);
+                    $costing = $tools->costing(PriceService::buyer($quotes, $setup['material_price'], $taxes), $overrides);
                     $chosen = fn (int $type) => $costing->buys($type) ? null : $how($type);
 
                     $plan = $planWith($chosen, $stock->forTypes($types, $setup, $facility['system_id']));
                     if ($plan !== null && $market !== null) {
-                        $pricing = $this->priceBuild($market, $setup, $quotes, $costing, $planWith, $chosen, $draft, $plan, $skills, $characterId);
+                        $pricing = $this->priceBuild($market, $setup, $quotes, $costing, $planWith, $chosen, $draft, $plan, $taxes, $taxLevels, $taxCharacter);
                     }
                 }
 
@@ -192,9 +210,9 @@ class IndustryManagerController extends Controller
 
                 $owned = $blueprints->forUser();
 
-                // Offer the ME levels the user actually owns for this blueprint,
-                // so they can match the calc to a real copy/original.
-                $ownedMeOptions = $owned->where('type_id', $bp)->pluck('me')->unique()->sortDesc()->values()->all();
+                // Offer the ME and TE pairs the user actually owns for this
+                // blueprint, so they can match the calc to a real copy/original.
+                $ownedLevels = BlueprintRepository::pool($owned->where('type_id', $bp)->sortBy([['me', 'desc'], ['te', 'desc']]));
                 $matches = $plan ? self::blueprintMatches($plan['steps'], $owned) : [];
                 $slotRows = $slots->forUser();
             }
@@ -219,7 +237,7 @@ class IndustryManagerController extends Controller
             'tree' => $tree,
             'plan' => $plan,
             'productName' => $productName,
-            'ownedMeOptions' => $ownedMeOptions,
+            'ownedLevels' => $ownedLevels,
             'picker' => $picker,
             'setup' => $setup,
             'facility' => $facility,
@@ -239,12 +257,8 @@ class IndustryManagerController extends Controller
      * chosen, and beside it every part built and every part bought, so the
      * gap between them is in plain sight.
      */
-    private function priceBuild(array $market, array $setup, array $quotes, BuildCosting $costing, callable $planWith, callable $chosen, array $buildAll, array $stocked, SkillService $skills, ?int $characterId): array
+    private function priceBuild(array $market, array $setup, array $quotes, BuildCosting $costing, callable $planWith, callable $chosen, array $buildAll, array $stocked, array $taxes, array $levels, ?int $taxCharacter): array
     {
-        $taxCharacter = $setup['seller_character_id'] ?? $characterId;
-        $levels = $taxCharacter ? $skills->levels($taxCharacter) : [];
-        $taxes = MarketTax::rates($levels, $setup, $market['structure']);
-
         $materialPrice = [];
         $partValue = [];
         $updated = null;
@@ -278,11 +292,18 @@ class IndustryManagerController extends Controller
 
     /**
      * Parts the user chose to buy or to build, from ?buy[]= and ?build[]=.
+     * They belong to the blueprint they were chosen on (chosen_for), so
+     * looking up another one in the same form starts without them.
      *
      * @return array<int,string>
      */
-    public static function overrides(Request $request): array
+    public static function overrides(Request $request, ?int $blueprint = null): array
     {
+        $for = QueryParam::wholeNumber($request->query('chosen_for'));
+        if ($for !== null && $for !== $blueprint) {
+            return [];
+        }
+
         $out = [];
         foreach (['buy' => BuildCosting::BUY, 'build' => BuildCosting::BUILD] as $param => $choice) {
             $list = $request->query($param, []);
@@ -315,11 +336,13 @@ class IndustryManagerController extends Controller
             $originals = $mine->where('is_bpo', true);
             $copies = $mine->where('is_bpo', false);
             $copyRuns = (int) $copies->sum(fn ($c) => max(0, (int) $c['runs']) * max(1, (int) $c['units']));
+            // An original is what the step shows when there is one, so the levels are its own.
+            $best = BlueprintRepository::best($originals->isNotEmpty() ? $originals : $copies);
 
             $out[$step['type_id']] = [
                 'originals' => (int) $originals->sum('units'),
-                'best_me' => $mine->isEmpty() ? null : (int) $mine->max('me'),
-                'best_te' => $mine->isEmpty() ? null : (int) $mine->max('te'),
+                'best_me' => $best !== null ? (int) $best['me'] : null,
+                'best_te' => $best !== null ? (int) $best['te'] : null,
                 'copies' => (int) $copies->sum('units'),
                 'copy_runs' => $copyRuns,
                 'enough' => $originals->isNotEmpty() || $copyRuns >= $step['runs'],
@@ -347,13 +370,35 @@ class IndustryManagerController extends Controller
         ]);
     }
 
-    public function jobs(JobsService $jobs)
+    public function jobs(Request $request, JobsService $jobs)
     {
-        $data = $jobs->forUser();
+        $everything = $request->query('history') === 'all';
+        $data = $jobs->forUser($everything);
+
+        // The table is built in the browser from bare values: a page of
+        // finished markup for every job runs to megabytes.
+        $activities = [];
+        $rows = [];
+        foreach ($data['jobs'] as $job) {
+            $activities[$job['activity_name']] ??= $job['activity_icon'];
+            $rows[] = [
+                $job['activity_name'],
+                $job['blueprint_name'],
+                $job['product_name'],
+                (int) $job['runs'],
+                $job['installer_name'],
+                $job['facility_name'],
+                $job['state'],
+                $job['end_date'],
+            ];
+        }
 
         return view('industry-manager::jobs.index', [
-            'jobs' => $data['jobs'],
+            'rows' => $rows,
+            'activities' => $activities,
             'counts' => $data['counts'],
+            'everything' => $everything,
+            'historyDays' => JobsService::HISTORY_DAYS,
         ]);
     }
 
@@ -394,6 +439,9 @@ class IndustryManagerController extends Controller
             // Each outcome's T2 blueprint, and every type building it touches.
             $recipes = [];
             $types = array_column($data['datacores'], 'type_id');
+            if ($data['relic']) {
+                $types[] = $bp;
+            }
             foreach (Decryptor::LIST as $d) {
                 if ($d['type_id'] !== null) {
                     $types[] = $d['type_id'];
@@ -412,11 +460,13 @@ class IndustryManagerController extends Controller
                 $quotes = $prices->quotes($types, $market['key']);
                 $prices->hold($types, $market['key']);
             }
-            $buySide = $setup['material_price'];
-            $unit = fn (int $type) => PriceService::unit($quotes[$type] ?? null, $buySide);
+            $taxCharacter = $setup['seller_character_id'] ?? $characterId;
+            $rates = MarketTax::rates($taxCharacter ? $skills->levels($taxCharacter) : [], $setup, $market['structure'] ?? false);
+            $unit = PriceService::buyer($quotes, $setup['material_price'], $rates);
             $costing = $tools->costing($unit);
 
-            $datacores = 0.0;
+            // An attempt uses up a relic the way it uses up datacores.
+            $datacores = $data['relic'] ? $unit($bp) : 0.0;
             foreach ($data['datacores'] as $dc) {
                 $price = $unit($dc['type_id']);
                 $datacores = $datacores === null || $price === null ? null : $datacores + $price * $dc['quantity'];
@@ -428,9 +478,6 @@ class IndustryManagerController extends Controller
                 }
             }
 
-            $taxCharacter = $setup['seller_character_id'] ?? $characterId;
-            $rates = $market !== null ? MarketTax::rates($taxCharacter ? $skills->levels($taxCharacter) : [], $setup, $market['structure']) : null;
-
             foreach ($data['outcomes'] as $i => $oc) {
                 $recipe = $recipes[$i];
                 $priced = $market !== null && $recipe;
@@ -441,7 +488,7 @@ class IndustryManagerController extends Controller
                     'per_run' => (int) ($recipe['product_quantity'] ?? 1),
                     'build' => fn (int $me) => $priced ? $costing->perUnit($recipe, IndustryActivity::MANUFACTURING, $me) : null,
                     'price' => $priced ? PriceService::unit($quotes[(int) $recipe['product_type_id']] ?? null, $setup['product_price']) : null,
-                    'keep' => $rates ? MarketTax::keep($rates) : null,
+                    'keep' => $market !== null ? MarketTax::keep($rates) : null,
                 ]);
             }
         }
@@ -509,6 +556,7 @@ class IndustryManagerController extends Controller
         if ($recipe) {
             $recipes[$formula] = $recipe;
         } else {
+            $calc->load($formulas->pluck('formula_type_id')->all(), IndustryActivity::REACTIONS);
             foreach ($formulas as $f) {
                 $r = $calc->recipe($f['formula_type_id'], IndustryActivity::REACTIONS);
                 if ($r) {
@@ -525,7 +573,8 @@ class IndustryManagerController extends Controller
         $refining = $reactions->reprocessing($unrefined);
 
         $quotes = [];
-        $keep = null;
+        $taxCharacter = $setup['seller_character_id'] ?? $characterId;
+        $rates = MarketTax::rates($taxCharacter ? $skills->levels($taxCharacter) : [], $setup, $market['structure'] ?? false);
         if ($market !== null && $recipes !== []) {
             $types = [];
             foreach ($recipes as $r) {
@@ -540,22 +589,24 @@ class IndustryManagerController extends Controller
             $types = array_values(array_unique($types));
             $quotes = $prices->quotes($types, $market['key']);
             $prices->hold($types, $market['key']);
-
-            $taxCharacter = $setup['seller_character_id'] ?? $characterId;
-            $keep = MarketTax::keep(MarketTax::rates($taxCharacter ? $skills->levels($taxCharacter) : [], $setup, $market['structure']));
         }
 
-        $buySide = $setup['material_price'];
+        $keep = MarketTax::keep($rates);
+        $buy = PriceService::buyer($quotes, $setup['material_price'], $rates);
         $sellSide = $setup['product_price'];
         $skillTime = IndustrySkill::timeMultiplier(IndustryActivity::REACTIONS, $levels);
         $cycles = [];
+        $orders = [];
         foreach ($recipes as $id => $r) {
+            // Alchemy sells what its output refines into, so the thinnest of those decides.
+            $sold = array_column($refining[(int) $r['product_type_id']] ?? [], 'type_id') ?: [(int) $r['product_type_id']];
+            $orders[$id] = min(array_map(fn (int $type) => (int) ($quotes[$type]['sell_orders'] ?? 0), $sold));
             $bonus = FacilityService::multipliers($facility, IndustryActivity::REACTIONS, $r['product_group_id'] ?? null, $r['product_category_id'] ?? null);
             $cycles[$id] = ReactionMatrix::cycle(
                 $r,
                 $bonus['material'],
                 $bonus['time'] * $skillTime,
-                fn (int $type) => PriceService::unit($quotes[$type] ?? null, $buySide),
+                $buy,
                 PriceService::unit($quotes[(int) $r['product_type_id']] ?? null, $sellSide),
                 $keep,
                 $refining[(int) $r['product_type_id']] ?? null,
@@ -571,6 +622,9 @@ class IndustryManagerController extends Controller
             'productName' => $productName,
             'formulas' => $formulas,
             'cycles' => $cycles,
+            'orders' => $orders,
+            'minimumOrders' => WorkbenchController::minimumOrders($request),
+            'feesKnown' => MarketTax::known($rates),
             'market' => $market,
             'priced' => $market !== null && collect($cycles)->contains(fn ($c) => $c['profit'] !== null),
             'pricesAvailable' => $prices->available(),

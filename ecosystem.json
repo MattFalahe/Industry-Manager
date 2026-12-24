@@ -6,7 +6,7 @@
     "subscribes": [],
     "capabilities": {
         "provides": [],
-        "calls": ["ManagerCore:pricing.getPrices", "ManagerCore:pricing.listMarkets", "ManagerCore:pricing.subscribeTypes"]
+        "calls": ["ManagerCore:pricing.getPrices", "ManagerCore:pricing.listMarkets", "ManagerCore:pricing.subscribeTypes", "ManagerCore:pricing.unsubscribeTypes"]
     },
     "routes": { "serves": [], "uses": [] }
 }

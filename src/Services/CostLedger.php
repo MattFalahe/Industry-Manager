@@ -10,6 +10,11 @@ namespace IndustryManager\Services;
  *
  * Whole runs often make more of a part than the build uses. That spare is
  * still worth something, so it comes off the cost.
+ *
+ * A material without a price can't be counted as free: it would make the
+ * build look better the less is known about it. So while one is missing, or
+ * the broker fee on the buy orders is, there is no profit and no break-even,
+ * and the cost is only what is known of it.
  */
 class CostLedger
 {
@@ -56,7 +61,8 @@ class CostLedger
         $salesTax = $gross !== null ? $gross * $taxes['sales'] / 100 : null;
         $sellFee = ! $taxes['sell_order'] ? 0.0 : ($broker === null || $gross === null ? null : $gross * $broker / 100);
         $net = $gross !== null && $sellFee !== null ? $gross - $salesTax - $sellFee : null;
-        $profit = $net !== null ? $net - $cost : null;
+        $complete = $unpriced === [] && $buyFee !== null;
+        $profit = $net !== null && $complete ? $net - $cost : null;
 
         $sellBroker = $taxes['sell_order'] ? $broker : 0.0;
         $keep = $sellBroker === null ? null : 1 - ($taxes['sales'] + $sellBroker) / 100;
@@ -68,16 +74,16 @@ class CostLedger
             'spare' => $spare,
             'cost' => $cost,
             'unpriced' => $unpriced,
-            'complete' => $unpriced === [] && $buyFee !== null,
+            'complete' => $complete,
             'quantity' => $quantity,
-            'cost_per_unit' => $quantity > 0 ? $cost / $quantity : null,
+            'cost_per_unit' => $complete && $quantity > 0 ? $cost / $quantity : null,
             'gross' => $gross,
             'sales_tax' => $salesTax,
             'sell_fee' => $sellFee,
             'net' => $net,
             'profit' => $profit,
             'margin' => $profit !== null && $cost > 0 ? $profit / $cost * 100 : null,
-            'break_even' => $quantity > 0 && $keep !== null && $keep > 0 ? $cost / $quantity / $keep : null,
+            'break_even' => $complete && $quantity > 0 && $keep !== null && $keep > 0 ? $cost / $quantity / $keep : null,
             'slot_days' => $days,
             'profit_per_slot_day' => $profit !== null && $days > 0 ? $profit / $days : null,
         ];

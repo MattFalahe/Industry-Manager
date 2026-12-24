@@ -76,6 +76,10 @@ class PiCostingTest extends TestCase
         $this->assertNull($p2['make']);
         $this->assertSame('buy', $p2['choice']);
         $this->assertSame(9000.0, $p2['cost']);
+        // One price alone is nothing to be cheaper than.
+        $this->assertFalse($p2['compared']);
+        $this->assertFalse(self::costing([10 => 1.0])->unit(20)['compared']);
+        $this->assertTrue(self::costing([10 => 1.0, 20 => 500.0])->unit(20)['compared']);
     }
 
     public function test_no_tax_at_a_zero_rate(): void

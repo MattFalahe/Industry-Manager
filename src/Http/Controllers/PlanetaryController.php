@@ -5,12 +5,15 @@ namespace IndustryManager\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use IndustryManager\Helpers\IndustryData;
+use IndustryManager\Helpers\MarketTax;
 use IndustryManager\Helpers\QueryParam;
+use IndustryManager\Services\CharacterResolver;
 use IndustryManager\Services\PiCosting;
 use IndustryManager\Services\PiSchematicService;
 use IndustryManager\Services\PlanetaryService;
 use IndustryManager\Services\PriceService;
 use IndustryManager\Services\SetupService;
+use IndustryManager\Services\SkillService;
 
 /**
  * PlanetaryController — Planetary Industry pages.
@@ -48,7 +51,7 @@ class PlanetaryController extends Controller
      * PI Schematics — searchable schematic catalogue + recursive P4->P0 input
      * tree for a chosen output.
      */
-    public function schematics(Request $request, PiSchematicService $svc, SetupService $setups, PriceService $prices)
+    public function schematics(Request $request, PiSchematicService $svc, SetupService $setups, PriceService $prices, SkillService $skills, CharacterResolver $resolver)
     {
         $piReady = IndustryData::isPiInstalled();
 
@@ -86,7 +89,11 @@ class PlanetaryController extends Controller
                 $quotes = $prices->quotes(array_keys($types), $market['key']);
                 $prices->hold(array_keys($types), $market['key']);
                 $side = $setup['material_price'];
-                $costing = new PiCosting(fn (int $t) => $svc->recipeForOutput($t), fn (int $t) => PriceService::unit($quotes[$t] ?? null, $side), $customs);
+                $taxCharacter = $setup['seller_character_id'] ?? $setup['character_id'] ?? $resolver->mainCharacterId();
+                $buy = PriceService::buyer($quotes, $side, MarketTax::rates($taxCharacter ? $skills->levels($taxCharacter) : [], $setup, $market['structure']));
+                // Raw materials are extracted, not bought, so no fee goes on theirs.
+                $price = fn (int $t) => (int) ($types[$t]['tier'] ?? 0) > 0 ? $buy($t) : PriceService::unit($quotes[$t] ?? null, $side);
+                $costing = new PiCosting(fn (int $t) => $svc->recipeForOutput($t), $price, $customs);
 
                 // Highest tier first: the product, then what goes into it.
                 uasort($types, fn ($a, $b) => ($b['tier'] ?? -1) <=> ($a['tier'] ?? -1) ?: strcmp($a['name'], $b['name']));

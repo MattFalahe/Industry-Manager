@@ -32,7 +32,7 @@
             </div>
             <div class="col-md-3 col-6">
                 <div class="im-stat-card im-stat-mini">
-                    <div class="im-stat-label">Delivered</div>
+                    <div class="im-stat-label">{{ $everything ? 'Delivered' : 'Delivered, ' . $historyDays . ' days' }}</div>
                     <div class="im-stat-value im-text-muted">{{ number_format($counts['delivered']) }}</div>
                 </div>
             </div>
@@ -43,11 +43,14 @@
                 <h3 class="card-title mb-0"><i class="fas fa-cogs mr-2"></i> Industry Jobs</h3>
             </div>
             <div class="card-body">
-                @if($jobs->isEmpty())
+                @if(empty($rows))
                     <div class="im-empty-state">
                         <i class="fas fa-cogs"></i>
-                        <p>No industry jobs found for your characters or corporations.</p>
+                        <p>{{ $everything ? 'No industry jobs found for your characters or corporations.' : 'No industry jobs in the last ' . $historyDays . ' days for your characters or corporations.' }}</p>
                         <p class="im-text-muted">SeAT syncs jobs periodically. If you just started one, check back after the next sync.</p>
+                        @unless($everything)
+                            <p><a href="{{ route('industry-manager.jobs', ['history' => 'all']) }}">Show older jobs</a></p>
+                        @endunless
                     </div>
                 @else
                     <div class="table-responsive">
@@ -63,31 +66,16 @@
                                     <th>ETA</th>
                                 </tr>
                             </thead>
-                            <tbody>
-                                @foreach($jobs as $job)
-                                    <tr>
-                                        <td><i class="{{ $job['activity_icon'] }} mr-1 im-text-muted"></i> {{ $job['activity_name'] }}</td>
-                                        <td>
-                                            <span class="im-bp-name">{{ $job['blueprint_name'] }}</span>
-                                            @if($job['product_name'])
-                                                <span class="im-text-muted"> &rarr; {{ $job['product_name'] }}</span>
-                                            @endif
-                                        </td>
-                                        <td class="text-center">{{ number_format($job['runs']) }}</td>
-                                        <td class="im-text-muted">{{ $job['installer_name'] }}</td>
-                                        <td class="im-text-muted">{{ $job['facility_name'] ?? '—' }}</td>
-                                        <td class="text-center">
-                                            <span class="im-badge im-status-{{ $job['state'] === 'in_progress' ? 'active' : $job['state'] }}">{{ $job['state'] === 'in_progress' ? 'In progress' : ucfirst($job['state']) }}</span>
-                                        </td>
-                                        <td data-order="{{ $job['end_date'] }}">
-                                            <span class="im-eta" data-end="{{ $job['end_date'] }}" data-state="{{ $job['state'] }}">{{ $job['end_date'] }}</span>
-                                        </td>
-                                    </tr>
-                                @endforeach
-                            </tbody>
                         </table>
                     </div>
-                    <p class="im-text-muted mt-2"><i class="fas fa-info-circle mr-1"></i> ETAs convert EVE (UTC) time to your local time. Job data reflects SeAT's last sync.</p>
+                    <p class="im-text-muted mt-2"><i class="fas fa-info-circle mr-1"></i> ETAs convert EVE (UTC) time to your local time. Job data reflects SeAT's last sync.
+                        @if($everything)
+                            A job marked "Never closed" ended more than {{ \IndustryManager\Helpers\OpenJobs::ABANDONED_AFTER_DAYS }} days ago and SeAT never saw it delivered, most often because the character's access had lapsed. It holds no slot and isn't counted as stock.
+                            <a href="{{ route('industry-manager.jobs') }}">Show the last {{ $historyDays }} days only</a>
+                        @else
+                            Jobs that ended more than {{ $historyDays }} days ago aren't listed. <a href="{{ route('industry-manager.jobs', ['history' => 'all']) }}">Show all of them</a>
+                        @endif
+                    </p>
                 @endif
             </div>
         </div>
@@ -140,14 +128,63 @@
             });
         }
 
-        tick();
         setInterval(tick, 60000);
 
         $(function () {
-            if ($.fn.DataTable && document.getElementById('im-jobs-table')) {
-                // Keep the server's order: jobs still to deal with first, history after.
-                $('#im-jobs-table').DataTable({ order: [], pageLength: 25 });
+            if (!$.fn.DataTable || !document.getElementById('im-jobs-table')) {
+                return;
             }
+
+            // activity, blueprint, product, runs, installer, facility, state, end date
+            var rows = @json($rows);
+            var icons = @json((object) $activities);
+            var states = {
+                in_progress: ['active', 'In progress'],
+                abandoned: ['reverted', 'Never closed']
+            };
+            var text = $.fn.dataTable.render.text().display;
+            var muted = function (value, type) {
+                return type === 'display' ? '<span class="im-text-muted">' + (value ? text(value) : '&mdash;') + '</span>' : (value || '');
+            };
+
+            // Keeps the server's order: jobs still to deal with first, history after.
+            $('#im-jobs-table').DataTable({
+                data: rows,
+                deferRender: true,
+                order: [],
+                pageLength: 25,
+                // Only the rows on screen exist, so each draw has new times to fill in.
+                drawCallback: tick,
+                columns: [
+                    { data: 0, render: function (name, type) { return type === 'display' ? '<i class="' + icons[name] + ' mr-1 im-text-muted"></i> ' + text(name) : name; } },
+                    {
+                        data: 1,
+                        render: function (blueprint, type, row) {
+                            if (type !== 'display') { return blueprint + ' ' + (row[2] || ''); }
+                            return '<span class="im-bp-name">' + text(blueprint) + '</span>'
+                                + (row[2] ? '<span class="im-text-muted"> &rarr; ' + text(row[2]) + '</span>' : '');
+                        }
+                    },
+                    { data: 3, className: 'text-center', render: function (runs, type) { return type === 'display' ? runs.toLocaleString('en-US') : runs; } },
+                    { data: 4, render: muted },
+                    { data: 5, render: muted },
+                    {
+                        data: 6,
+                        className: 'text-center',
+                        render: function (state, type) {
+                            var known = states[state] || [state, state.charAt(0).toUpperCase() + state.slice(1)];
+                            return type === 'display' ? '<span class="im-badge im-status-' + text(known[0]) + '">' + text(known[1]) + '</span>' : known[1];
+                        }
+                    },
+                    {
+                        data: 7,
+                        render: function (end, type, row) {
+                            if (type !== 'display') { return end || ''; }
+                            return '<span class="im-eta" data-end="' + text(end || '') + '" data-state="' + text(row[6]) + '"></span>';
+                        }
+                    }
+                ]
+            });
         });
     })();
 </script>

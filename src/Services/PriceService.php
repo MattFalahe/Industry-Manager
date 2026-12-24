@@ -4,6 +4,7 @@ namespace IndustryManager\Services;
 
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
+use IndustryManager\Helpers\MarketTax;
 
 /**
  * Market prices through Manager Core. Without it every answer is empty and
@@ -123,10 +124,38 @@ class PriceService
         sort($unpriced);
         $ask = $unpriced !== [] && Cache::add('im:price-ask:' . $market . ':' . md5(implode(',', $unpriced)), 1, self::ASK_AGAIN_SECONDS);
 
+        $this->subscribe($typeIds, $market, $ask);
+        (new PriceHolds())->note($typeIds, $market);
+    }
+
+    /** @param  int[]  $typeIds */
+    public function subscribe(array $typeIds, string $market, bool $fetchNow = false): void
+    {
         try {
-            $this->bridge()->call('ManagerCore', 'pricing.subscribeTypes', self::PLUGIN_KEY, $typeIds, $market, 1, $ask);
+            $this->bridge()->call('ManagerCore', 'pricing.subscribeTypes', self::PLUGIN_KEY, $typeIds, $market, 1, $fetchNow);
         } catch (\Throwable $e) {
             Log::warning('[Industry Manager] Could not subscribe prices with Manager Core: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Tells Manager Core to stop refreshing these types for this plugin, or
+     * everything it holds when no market is named. Another plugin's hold on
+     * the same type is its own.
+     *
+     * @param  int[]|null  $typeIds
+     * @return int|null  how many it was holding, or null when it didn't work
+     */
+    public function letGo(?string $market = null, ?array $typeIds = null): ?int
+    {
+        try {
+            $held = $this->bridge()->call('ManagerCore', 'pricing.unsubscribeTypes', self::PLUGIN_KEY, $market, $typeIds);
+
+            return $held === null ? null : (int) $held;
+        } catch (\Throwable $e) {
+            Log::warning('[Industry Manager] Could not release prices with Manager Core: ' . $e->getMessage());
+
+            return null;
         }
     }
 
@@ -171,6 +200,25 @@ class PriceService
         }
 
         return $side === 'buy' ? $buy : $sell;
+    }
+
+    /**
+     * What one of a type costs to buy: its price on the side materials are
+     * bought from, with the broker fee when that is a buy order.
+     *
+     * @param  array<int,array>  $quotes
+     * @param  array  $rates  MarketTax::rates
+     * @return callable(int):?float
+     */
+    public static function buyer(array $quotes, string $side, array $rates): callable
+    {
+        $fee = MarketTax::buying($rates);
+
+        return function (int $type) use ($quotes, $side, $fee): ?float {
+            $price = self::unit($quotes[$type] ?? null, $side);
+
+            return $price === null ? null : $price * $fee;
+        };
     }
 
     public static function side($value, string $default = 'sell'): string

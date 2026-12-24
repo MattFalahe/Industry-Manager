@@ -40,6 +40,22 @@ class BuildTools
         return $this->calc->recipe($blueprint, $activity);
     }
 
+    /**
+     * Reads these recipes together, ahead of recipe() being asked for each.
+     *
+     * @param  array<int,array{0:int,1:int}>  $wanted  [blueprint, activity]
+     */
+    public function load(array $wanted): void
+    {
+        $byActivity = [];
+        foreach ($wanted as [$blueprint, $activity]) {
+            $byActivity[$activity][] = $blueprint;
+        }
+        foreach ($byActivity as $activity => $blueprints) {
+            $this->calc->load($blueprints, $activity);
+        }
+    }
+
     /** The blueprint and activity that make a type, or null when it is bought. */
     public function how(int $type): ?array
     {
@@ -55,6 +71,12 @@ class BuildTools
         return FacilityService::multipliers($this->facility, $activity, $recipe['product_group_id'] ?? null, $recipe['product_category_id'] ?? null);
     }
 
+    /** What the character's skills do to one job's time. */
+    public function skillTime(int $activity, array $recipe): float
+    {
+        return IndustrySkill::timeMultiplier($activity, $this->levels, $recipe['skills'] ?? []);
+    }
+
     /**
      * @param  callable(int):?array  $buildable  which parts to build; how() builds every one it can
      */
@@ -64,7 +86,7 @@ class BuildTools
             fn (int $bp, int $act) => $this->recipe($bp, $act),
             $buildable,
             fn (int $act, array $recipe) => $this->bonus($act, $recipe),
-            fn (int $act) => IndustrySkill::timeMultiplier($act, $this->levels),
+            fn (int $act, array $recipe) => $this->skillTime($act, $recipe),
             $stock,
             [
                 'component_me' => $this->setup['component_me'],

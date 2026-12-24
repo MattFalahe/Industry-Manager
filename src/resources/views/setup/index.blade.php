@@ -11,9 +11,6 @@
 <div class="industry-manager-wrapper">
     <div class="industry-manager">
 
-        @if(session('success'))
-            <div class="alert im-inline-alert alert-mc-success"><i class="fas fa-check-circle mr-2"></i>{{ session('success') }}</div>
-        @endif
 
         @php
             $current = $setup['facility_id'] ? $setup['facility_kind'] . ':' . $setup['facility_id'] : '';
@@ -161,7 +158,7 @@
                     <div class="custom-control custom-checkbox mt-3">
                         <input type="checkbox" class="custom-control-input" id="im-system-only" name="stock_in_system_only" value="1" {{ $setup['stock_in_system_only'] ? 'checked' : '' }}>
                         <label class="custom-control-label" for="im-system-only">Only count stock in the facility's system</label>
-                        <small class="d-block im-text-muted">Leave it off to count stock wherever it is, if you haul it yourself.</small>
+                        <small class="d-block im-text-muted">Leave it off to count stock wherever it is, if you haul it yourself. It needs a facility: without one, stock counts wherever it is.</small>
                     </div>
                 </div>
             </div>

@@ -4,6 +4,8 @@ namespace IndustryManager\Services;
 
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use IndustryManager\Helpers\IndustryActivity;
+use IndustryManager\Helpers\IndustryData;
 use IndustryManager\Helpers\TypeNames;
 
 /**
@@ -22,6 +24,9 @@ use IndustryManager\Helpers\TypeNames;
  */
 class BlueprintRepository
 {
+    /** Tech I, Tech II and Tech I structure modules. */
+    private const SOLD_META_GROUPS = [1, 2, 54];
+
     private CharacterResolver $resolver;
 
     public function __construct(?CharacterResolver $resolver = null)
@@ -167,6 +172,37 @@ class BlueprintRepository
     }
 
     /**
+     * Which of these blueprints NPCs sell originals of. A copy of any other
+     * came from invention, a drop, a loyalty store or someone's trade.
+     *
+     * CCP gives a few faction and event blueprints a market group too, so
+     * what they make decides: only plain Tech I and II goods and Tech I
+     * structure modules come from an original anyone can buy.
+     *
+     * @param  int[]  $typeIds
+     * @return array<int,true>  by blueprint
+     */
+    public function seeded(array $typeIds): array
+    {
+        $out = [];
+        foreach (array_chunk(array_unique($typeIds), 1000) as $ids) {
+            $sold = DB::table(IndustryData::TABLE_TYPES . ' as b')
+                ->join(IndustryData::TABLE_PRODUCTS . ' as x', 'x.blueprint_type_id', '=', 'b.type_id')
+                ->join(IndustryData::TABLE_TYPES . ' as p', 'p.type_id', '=', 'x.product_type_id')
+                ->where('x.activity_id', IndustryActivity::MANUFACTURING)
+                ->whereIn('b.type_id', $ids)
+                ->whereNotNull('b.market_group_id')
+                ->where(fn ($q) => $q->whereNull('p.meta_group_id')->orWhereIn('p.meta_group_id', self::SOLD_META_GROUPS))
+                ->pluck('b.type_id');
+            foreach ($sold as $id) {
+                $out[(int) $id] = true;
+            }
+        }
+
+        return $out;
+    }
+
+    /**
      * How many blueprints one row stands for. ESI marks a single original
      * -1 and a copy -2; a positive quantity is a stack of untouched
      * originals, one row for all of them.
@@ -177,8 +213,45 @@ class BlueprintRepository
     }
 
     /**
+     * The best researched blueprint among these: highest ME, then highest TE
+     * at that ME. One blueprint, so its ME and TE always go together.
+     *
+     * @param  iterable<array>  $rows
+     */
+    public static function best(iterable $rows): ?array
+    {
+        $best = null;
+        foreach ($rows as $row) {
+            if ($best === null || [$row['me'], $row['te']] > [$best['me'], $best['te']]) {
+                $best = $row;
+            }
+        }
+
+        return $best;
+    }
+
+    /**
+     * Copies pooled by ME and TE, with the runs they have left between them.
+     *
+     * @param  iterable<array>  $copies
+     * @return array<int,array{me:int, te:int, runs:int}>
+     */
+    public static function pool(iterable $copies): array
+    {
+        $pools = [];
+        foreach ($copies as $c) {
+            $key = $c['me'] . ':' . $c['te'];
+            $pools[$key] ??= ['me' => $c['me'], 'te' => $c['te'], 'runs' => 0];
+            $pools[$key]['runs'] += max(0, $c['runs']) * max(1, $c['units']);
+        }
+
+        return array_values($pools);
+    }
+
+    /**
      * Aggregate the flat rows by blueprint type for a compact library view:
-     * one row per type with copy/original counts and ME/TE ranges.
+     * one row per type with copy/original counts, the best blueprint's ME and
+     * TE, the best original's, and the runs left on copies at each ME and TE.
      *
      * @return Collection<int,array>
      */
@@ -188,6 +261,8 @@ class BlueprintRepository
             $first = $group->first();
             $bpos = $group->where('is_bpo', true);
             $bpcs = $group->where('is_bpo', false);
+            $best = self::best($group);
+            $original = self::best($bpos);
 
             return [
                 'type_id' => $first['type_id'],
@@ -196,8 +271,10 @@ class BlueprintRepository
                 'total' => $group->sum('units'),
                 'bpo_count' => $bpos->sum('units'),
                 'bpc_count' => $bpcs->sum('units'),
-                'best_me' => $group->max('me'),
-                'best_te' => $group->max('te'),
+                'best_me' => $best['me'],
+                'best_te' => $best['te'],
+                'original' => $original ? ['me' => $original['me'], 'te' => $original['te']] : null,
+                'copies' => self::pool($bpcs),
                 'owners' => $group->pluck('owner_name')->unique()->values()->all(),
             ];
         })->values()->sortBy('type_name')->values();

@@ -2,9 +2,11 @@
 
 namespace IndustryManager\Services;
 
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use IndustryManager\Helpers\IndustryActivity;
+use IndustryManager\Helpers\OpenJobs;
 use IndustryManager\Helpers\TypeNames;
 
 /**
@@ -16,6 +18,9 @@ use IndustryManager\Helpers\TypeNames;
  */
 class JobsService
 {
+    /** How far back the board goes unless asked for everything. SeAT keeps every job it has seen. */
+    public const HISTORY_DAYS = 90;
+
     private CharacterResolver $resolver;
 
     public function __construct(?CharacterResolver $resolver = null)
@@ -24,20 +29,22 @@ class JobsService
     }
 
     /**
+     * @param  bool  $everything  false leaves out jobs that ended before HISTORY_DAYS ago
      * @return array{jobs:Collection, counts:array}
      */
-    public function forUser(): array
+    public function forUser(bool $everything = false): array
     {
+        $since = $everything ? null : gmdate('Y-m-d H:i:s', time() - self::HISTORY_DAYS * 86400);
         $charIds = $this->resolver->characterIds();
         $corpIds = $this->resolver->ownCorporationIds();
 
         $jobs = collect();
 
         if (! empty($charIds)) {
-            $jobs = $jobs->merge($this->characterJobs($charIds));
+            $jobs = $jobs->merge($this->characterJobs($charIds, $since));
         }
         if (! empty($corpIds)) {
-            $jobs = $jobs->merge($this->corporationJobs($corpIds));
+            $jobs = $jobs->merge($this->corporationJobs($corpIds, $since));
         }
 
         $now = time();
@@ -59,10 +66,13 @@ class JobsService
     /**
      * What the board calls a job. ESI keeps a finished job "active" until
      * someone delivers it, so an active job past its end date is ready, not
-     * in progress.
+     * in progress, until so long has passed that SeAT must have missed it.
      */
     public static function state(string $status, ?string $endDate, int $now): string
     {
+        if (OpenJobs::abandoned($status, $endDate, $now)) {
+            return 'abandoned';
+        }
         if ($status !== 'active') {
             return $status;
         }
@@ -99,33 +109,41 @@ class JobsService
         return $jobs;
     }
 
-    private function characterJobs(array $charIds): Collection
+    /** The facility a job runs in: a structure SeAT knows, or an NPC station. */
+    private static function facility(Builder $query): Builder
+    {
+        return $query
+            ->leftJoin('universe_structures as u', 'u.structure_id', '=', 'j.facility_id')
+            ->leftJoin('staStations as st', 'st.stationID', '=', 'j.facility_id');
+    }
+
+    private function characterJobs(array $charIds, ?string $since): Collection
     {
         $names = DB::table('character_infos')->whereIn('character_id', $charIds)->pluck('name', 'character_id');
 
         $query = TypeNames::join(DB::table('character_industry_jobs as j'), 'j.blueprint_type_id', 'bt');
 
-        return TypeNames::join($query, 'j.product_type_id', 'pt')
-            ->leftJoin('universe_structures as u', 'u.structure_id', '=', 'j.facility_id')
+        return self::facility(TypeNames::join($query, 'j.product_type_id', 'pt'))
             ->whereIn('j.character_id', $charIds)
+            ->when($since, fn (Builder $q) => $q->where('j.end_date', '>', $since))
             ->get([
                 'j.job_id', 'j.character_id as owner_id', 'j.activity_id', 'j.runs', 'j.status',
                 'j.start_date', 'j.end_date', 'j.installer_id', 'j.product_type_id',
-                TypeNames::name('bt', 'blueprint_name'), TypeNames::name('pt', 'product_name'), 'u.name as facility_name',
+                TypeNames::name('bt', 'blueprint_name'), TypeNames::name('pt', 'product_name'), DB::raw('COALESCE(u.name, st.stationName) as facility_name'),
             ])
             ->map(fn ($r) => $this->normalize($r, 'character', $names[$r->installer_id] ?? null));
     }
 
-    private function corporationJobs(array $corpIds): Collection
+    private function corporationJobs(array $corpIds, ?string $since): Collection
     {
         $query = TypeNames::join(DB::table('corporation_industry_jobs as j'), 'j.blueprint_type_id', 'bt');
-        $jobs = TypeNames::join($query, 'j.product_type_id', 'pt')
-            ->leftJoin('universe_structures as u', 'u.structure_id', '=', 'j.facility_id')
+        $jobs = self::facility(TypeNames::join($query, 'j.product_type_id', 'pt'))
             ->whereIn('j.corporation_id', $corpIds)
+            ->when($since, fn (Builder $q) => $q->where('j.end_date', '>', $since))
             ->get([
                 'j.job_id', 'j.corporation_id as owner_id', 'j.activity_id', 'j.runs', 'j.status',
                 'j.start_date', 'j.end_date', 'j.installer_id', 'j.product_type_id',
-                TypeNames::name('bt', 'blueprint_name'), TypeNames::name('pt', 'product_name'), 'u.name as facility_name',
+                TypeNames::name('bt', 'blueprint_name'), TypeNames::name('pt', 'product_name'), DB::raw('COALESCE(u.name, st.stationName) as facility_name'),
             ]);
 
         $installerIds = $jobs->pluck('installer_id')->unique()->filter()->all();

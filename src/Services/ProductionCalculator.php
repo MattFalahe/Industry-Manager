@@ -18,6 +18,8 @@ use IndustryManager\Helpers\IndustryData;
  *     static data, independent of ME/runs. It is cached under the import that
  *     loaded it (IndustryData::recipeVersion), so the next import starts a
  *     fresh cache. ME/runs are applied cheaply at compute time.
+ *   - A page that needs many recipes loads them together (load), a few queries
+ *     for all of them, and each recipe is read once per request.
  *   - The product->blueprint reverse map ("can this material be built?") is
  *     built once and cached as a single blob, plus memoised per request.
  *   - Recursion reuses cached recipes, so a deep tree is mostly array math.
@@ -38,10 +40,16 @@ class ProductionCalculator
     /** 7 days; the SDE-version cache key is the real invalidator. */
     private const RECIPE_TTL = 604800;
 
+    /** Recipes read per round trip, so a query and a cache reply stay a sane size. */
+    private const LOAD_CHUNK = 500;
+
     private const DEFAULT_MAX_DEPTH = 5;
 
     /** Per-request memo of the buildable map, keyed by activityId. */
     private static array $buildableMapMemo = [];
+
+    /** @var array<int,array<int,?array>>  activity => blueprint => recipe, null where there is none */
+    private array $recipes = [];
 
     /**
      * Apply the EVE material formula to a single base quantity.
@@ -131,11 +139,49 @@ class ProductionCalculator
             return null;
         }
 
-        $cacheKey = 'im:recipe:v3:' . $this->sdeVersion() . ':' . $activityId . ':' . $blueprintTypeId;
+        $this->load([$blueprintTypeId], $activityId);
 
-        return Cache::remember($cacheKey, self::RECIPE_TTL, function () use ($blueprintTypeId, $activityId) {
-            return $this->buildRecipe($blueprintTypeId, $activityId);
-        });
+        return $this->recipes[$activityId][$blueprintTypeId];
+    }
+
+    /**
+     * Reads these recipes into the request, from the cache where they are
+     * and from the tables together where they aren't.
+     *
+     * @param  int[]  $blueprintTypeIds
+     */
+    public function load(array $blueprintTypeIds, int $activityId = IndustryActivity::MANUFACTURING): void
+    {
+        $have = $this->recipes[$activityId] ?? [];
+        $todo = array_keys(array_filter(array_flip($blueprintTypeIds), fn ($bp) => ! array_key_exists($bp, $have), ARRAY_FILTER_USE_KEY));
+        if ($todo === [] || ! IndustryData::isInstalled()) {
+            return;
+        }
+
+        $prefix = 'im:recipe:v3:' . $this->sdeVersion() . ':' . $activityId . ':';
+        foreach (array_chunk($todo, self::LOAD_CHUNK) as $chunk) {
+            $cached = Cache::many(array_map(fn ($bp) => $prefix . $bp, $chunk));
+            $missing = [];
+            foreach ($chunk as $bp) {
+                $recipe = $cached[$prefix . $bp] ?? null;
+                $this->recipes[$activityId][$bp] = is_array($recipe) ? $recipe : null;
+                if (! is_array($recipe)) {
+                    $missing[] = $bp;
+                }
+            }
+            if ($missing === []) {
+                continue;
+            }
+
+            $store = [];
+            foreach ($this->buildRecipes($missing, $activityId) as $bp => $recipe) {
+                $this->recipes[$activityId][$bp] = $recipe;
+                $store[$prefix . $bp] = $recipe;
+            }
+            if ($store !== []) {
+                Cache::putMany($store, self::RECIPE_TTL);
+            }
+        }
     }
 
     /**
@@ -235,68 +281,73 @@ class ProductionCalculator
     // Internals
     // ----------------------------------------------------------------------
 
-    private function buildRecipe(int $bp, int $activityId): ?array
+    /**
+     * @param  int[]  $bps
+     * @return array<int,array>  blueprint => recipe, without the ones that have none
+     */
+    private function buildRecipes(array $bps, int $activityId): array
     {
-        $product = DB::table(IndustryData::TABLE_PRODUCTS . ' as p')
-            ->leftJoin(IndustryData::TABLE_TYPES . ' as t', 't.type_id', '=', 'p.product_type_id')
-            ->where('p.blueprint_type_id', $bp)
-            ->where('p.activity_id', $activityId)
-            ->first(['p.product_type_id', 'p.quantity', 't.group_id', 't.category_id']);
+        $of = fn (string $table) => DB::table($table . ' as r')
+            ->whereIn('r.blueprint_type_id', $bps)
+            ->where('r.activity_id', $activityId);
 
-        $materials = DB::table(IndustryData::TABLE_MATERIALS . ' as m')
-            ->leftJoin(IndustryData::TABLE_TYPES . ' as t', 't.type_id', '=', 'm.material_type_id')
-            ->where('m.blueprint_type_id', $bp)
-            ->where('m.activity_id', $activityId)
-            ->get(['m.material_type_id', 'm.quantity', 't.name', 't.group_id', 't.category_id']);
+        $products = $of(IndustryData::TABLE_PRODUCTS)
+            ->leftJoin(IndustryData::TABLE_TYPES . ' as t', 't.type_id', '=', 'r.product_type_id')
+            ->get(['r.blueprint_type_id', 'r.product_type_id', 'r.quantity', 't.group_id', 't.category_id'])
+            ->groupBy('blueprint_type_id');
 
-        if ($materials->isEmpty() && $product === null) {
-            return null;
-        }
+        $materials = $of(IndustryData::TABLE_MATERIALS)
+            ->leftJoin(IndustryData::TABLE_TYPES . ' as t', 't.type_id', '=', 'r.material_type_id')
+            ->get(['r.blueprint_type_id', 'r.material_type_id', 'r.quantity', 't.name', 't.group_id', 't.category_id'])
+            ->groupBy('blueprint_type_id');
 
-        $time = DB::table(IndustryData::TABLE_ACTIVITIES)
-            ->where('blueprint_type_id', $bp)
-            ->where('activity_id', $activityId)
-            ->value('time');
+        $skills = $of(IndustryData::TABLE_SKILLS)
+            ->leftJoin(IndustryData::TABLE_TYPES . ' as t', 't.type_id', '=', 'r.skill_type_id')
+            ->get(['r.blueprint_type_id', 'r.skill_type_id', 'r.level', 't.name'])
+            ->groupBy('blueprint_type_id');
 
-        $skills = DB::table(IndustryData::TABLE_SKILLS . ' as s')
-            ->leftJoin(IndustryData::TABLE_TYPES . ' as t', 't.type_id', '=', 's.skill_type_id')
-            ->where('s.blueprint_type_id', $bp)
-            ->where('s.activity_id', $activityId)
-            ->get(['s.skill_type_id', 's.level', 't.name'])
-            ->map(fn ($r) => [
-                'skill_id' => (int) $r->skill_type_id,
-                'name' => $r->name ?? ('Skill #' . $r->skill_type_id),
-                'level' => (int) $r->level,
-            ])
-            ->all();
-
-        $blueprintName = DB::table(IndustryData::TABLE_TYPES)->where('type_id', $bp)->value('name');
+        $times = $of(IndustryData::TABLE_ACTIVITIES)->pluck('r.time', 'r.blueprint_type_id');
+        $names = DB::table(IndustryData::TABLE_TYPES)->whereIn('type_id', $bps)->pluck('name', 'type_id');
         $buildable = $this->buildableMap(IndustryActivity::MANUFACTURING);
 
-        return [
-            'blueprint_type_id' => $bp,
-            'blueprint_name' => $blueprintName ?? ('Blueprint #' . $bp),
-            'activity_id' => $activityId,
-            'product_type_id' => isset($product->product_type_id) ? (int) $product->product_type_id : null,
-            'product_quantity' => (int) ($product->quantity ?? 1),
-            // Rig bonuses go by what a job makes, so the planner needs these.
-            'product_group_id' => isset($product->group_id) ? (int) $product->group_id : null,
-            'product_category_id' => isset($product->category_id) ? (int) $product->category_id : null,
-            'time' => (int) ($time ?? 0),
-            'materials' => $materials->map(function ($m) use ($buildable) {
-                $mid = (int) $m->material_type_id;
+        $recipes = [];
+        foreach ($bps as $bp) {
+            $product = isset($products[$bp]) ? $products[$bp]->first() : null;
+            if ($product === null && ! isset($materials[$bp])) {
+                continue;
+            }
 
-                return [
-                    'type_id' => $mid,
-                    'name' => $m->name ?? ('Type #' . $mid),
-                    'group_id' => $m->group_id !== null ? (int) $m->group_id : null,
-                    'category_id' => $m->category_id !== null ? (int) $m->category_id : null,
-                    'base_quantity' => (int) $m->quantity,
-                    'buildable_blueprint' => $buildable[$mid] ?? null,
-                ];
-            })->all(),
-            'skills' => $skills,
-        ];
+            $recipes[$bp] = [
+                'blueprint_type_id' => $bp,
+                'blueprint_name' => $names[$bp] ?? ('Blueprint #' . $bp),
+                'activity_id' => $activityId,
+                'product_type_id' => isset($product->product_type_id) ? (int) $product->product_type_id : null,
+                'product_quantity' => (int) ($product->quantity ?? 1),
+                // Rig bonuses go by what a job makes, so the planner needs these.
+                'product_group_id' => isset($product->group_id) ? (int) $product->group_id : null,
+                'product_category_id' => isset($product->category_id) ? (int) $product->category_id : null,
+                'time' => (int) ($times[$bp] ?? 0),
+                'materials' => ($materials[$bp] ?? collect())->map(function ($m) use ($buildable) {
+                    $mid = (int) $m->material_type_id;
+
+                    return [
+                        'type_id' => $mid,
+                        'name' => $m->name ?? ('Type #' . $mid),
+                        'group_id' => $m->group_id !== null ? (int) $m->group_id : null,
+                        'category_id' => $m->category_id !== null ? (int) $m->category_id : null,
+                        'base_quantity' => (int) $m->quantity,
+                        'buildable_blueprint' => $buildable[$mid] ?? null,
+                    ];
+                })->values()->all(),
+                'skills' => ($skills[$bp] ?? collect())->map(fn ($r) => [
+                    'skill_id' => (int) $r->skill_type_id,
+                    'name' => $r->name ?? ('Skill #' . $r->skill_type_id),
+                    'level' => (int) $r->level,
+                ])->values()->all(),
+            ];
+        }
+
+        return $recipes;
     }
 
     /**

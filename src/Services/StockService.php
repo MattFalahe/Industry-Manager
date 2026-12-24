@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\DB;
 use IndustryManager\Helpers\HangarStock;
 use IndustryManager\Helpers\IndustryActivity;
 use IndustryManager\Helpers\IndustryData;
+use IndustryManager\Helpers\OpenJobs;
 
 /**
  * What the user already has toward a build: items in the hangars their
@@ -15,8 +16,6 @@ use IndustryManager\Helpers\IndustryData;
  */
 class StockService
 {
-    /** Jobs that will still deliver. A delivered job's output is in a hangar already. */
-    public const OPEN_JOB_STATES = ['active', 'paused', 'ready'];
 
     private const PERSONAL_FLAGS = ['Hangar', 'Unlocked', 'Locked'];
 
@@ -59,7 +58,12 @@ class StockService
         return $stock;
     }
 
-    /** @return array<int,int>  type => quantity */
+    /**
+     * Assembled ships and fitted-out modules are left out: a job only takes
+     * packaged items, and SeAT marks an assembled one as a singleton.
+     *
+     * @return array<int,int>  type => quantity
+     */
     private function hangarRows(array $typeIds, array $chars, array $divisions, ?int $onlySystem): array
     {
         $found = [];
@@ -68,6 +72,7 @@ class StockService
             $rows = DB::table('character_assets')
                 ->whereIn('character_id', $chars)
                 ->whereIn('type_id', $typeIds)
+                ->where('is_singleton', false)
                 ->whereIn('location_flag', self::PERSONAL_FLAGS)
                 ->groupBy('location_id', 'location_flag', 'type_id')
                 ->selectRaw('location_id, location_flag, type_id, SUM(quantity) as quantity')
@@ -86,6 +91,7 @@ class StockService
             $rows = DB::table('corporation_assets')
                 ->whereIn('corporation_id', array_keys($divisions))
                 ->whereIn('type_id', $typeIds)
+                ->where('is_singleton', false)
                 ->whereIn('location_flag', self::CORPORATION_FLAGS)
                 ->groupBy('corporation_id', 'location_id', 'location_flag', 'type_id')
                 ->selectRaw('corporation_id, location_id, location_flag, type_id, SUM(quantity) as quantity')
@@ -162,13 +168,13 @@ class StockService
         $jobs = [];
 
         if ($chars !== []) {
-            foreach (DB::table('character_industry_jobs')->whereIn('character_id', $chars)->whereIn('status', self::OPEN_JOB_STATES)
+            foreach (OpenJobs::only(DB::table('character_industry_jobs')->whereIn('character_id', $chars))
                 ->whereIn('activity_id', $activities)->whereIn('product_type_id', $typeIds)->get($columns) as $j) {
                 $jobs[(int) $j->job_id] = $j;
             }
         }
         if ($corps !== []) {
-            foreach (DB::table('corporation_industry_jobs')->whereIn('corporation_id', $corps)->whereIn('status', self::OPEN_JOB_STATES)
+            foreach (OpenJobs::only(DB::table('corporation_industry_jobs')->whereIn('corporation_id', $corps))
                 ->whereIn('activity_id', $activities)->whereIn('product_type_id', $typeIds)->get($columns) as $j) {
                 $jobs[(int) $j->job_id] = $j;
             }

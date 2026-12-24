@@ -86,7 +86,7 @@
                     @if(!$pricesAvailable)
                         <p class="im-text-muted mb-0">With Manager Core installed, this shows whether each step is cheaper to buy or to make.</p>
                     @elseif(!$market)
-                        <p class="im-text-muted mb-0">Enable a market in Manager Core, then pick it on the <a href="{{ route('industry-manager.setup') }}">Production Setup</a> page.</p>
+                        <p class="im-text-muted mb-0">Enable a market in Manager Core, then pick it on the @can('industry-manager.calculate') <a href="{{ route('industry-manager.setup') }}">Production Setup</a> @else Production Setup @endcan page.</p>
                     @else
                         @php
                             $isk = fn ($v) => $v === null ? 'no price' : \IndustryManager\Helpers\Format::isk((float) $v);
@@ -104,9 +104,13 @@
                             <p>
                                 {{ number_format($tree['root']['quantity']) }} {{ $top['name'] }}:
                                 <strong>{{ $isk($top['cost'] * $tree['root']['quantity']) }}</strong>
-                                {{ $top['choice'] === 'buy' ? 'to buy, cheaper than making it' : 'to make, cheaper than buying it' }}
-                                @if($top['buy'] !== null && $top['make'] !== null)
+                                @if($top['compared'])
+                                    {{ $top['choice'] === 'buy' ? 'to buy, cheaper than making it' : 'to make, cheaper than buying it' }}
                                     (saves {{ $isk(abs($top['buy'] - $top['make']) * $tree['root']['quantity']) }}).
+                                @elseif($top['choice'] === 'buy')
+                                    to buy. Making it can't be priced yet, because an input has no price.
+                                @else
+                                    to make. {{ $market['name'] }} has no price for buying it.
                                 @endif
                             </p>
                         @endif
@@ -130,7 +134,7 @@
                                         <td class="text-right">{{ $c['made'] ? $isk($c['make']) : 'extracted' }}</td>
                                         <td class="text-right">{{ $c['made'] ? $isk($c['tax']) : '' }}</td>
                                         <td class="text-right">
-                                            @if($c['made'] && $c['cost'] !== null)
+                                            @if($c['compared'])
                                                 <span class="im-badge {{ $c['choice'] === 'make' ? 'im-step-ready' : '' }}">{{ $c['choice'] === 'make' ? 'Make' : 'Buy' }}</span>
                                             @endif
                                         </td>

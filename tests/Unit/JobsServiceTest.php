@@ -2,6 +2,7 @@
 
 namespace IndustryManager\Tests\Unit;
 
+use IndustryManager\Helpers\OpenJobs;
 use IndustryManager\Services\JobsService;
 use PHPUnit\Framework\TestCase;
 
@@ -33,8 +34,22 @@ class JobsServiceTest extends TestCase
     public function test_other_statuses_pass_through(): void
     {
         foreach (['ready', 'paused', 'delivered', 'cancelled', 'reverted'] as $status) {
+            $this->assertSame($status, JobsService::state($status, '2025-11-01 00:00:00', self::NOW));
+        }
+        foreach (['delivered', 'cancelled', 'reverted'] as $status) {
             $this->assertSame($status, JobsService::state($status, '2020-01-01 00:00:00', self::NOW));
         }
+    }
+
+    /** SeAT keeps a job open for good when it loses access before the delivery. */
+    public function test_a_job_open_long_after_its_end_was_never_seen_closed(): void
+    {
+        foreach (['active', 'ready', 'paused'] as $status) {
+            $this->assertSame('abandoned', JobsService::state($status, '2025-08-21 02:40:00', self::NOW));
+        }
+        $this->assertSame('ready', JobsService::state('active', '2025-08-21 02:40:01', self::NOW));
+        $this->assertSame('2025-08-21 02:40:00', OpenJobs::cutoff(self::NOW));
+        $this->assertFalse(OpenJobs::abandoned('active', null, self::NOW));
     }
 
     public function test_an_active_job_without_an_end_date_is_still_in_progress(): void

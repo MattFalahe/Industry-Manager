@@ -20,7 +20,7 @@ class ReactionMatrix
     /**
      * @param  float  $material  the facility's material multiplier
      * @param  float  $time  the facility's and the skills' time multiplier
-     * @param  callable(int):?float  $buy  what one input costs
+     * @param  callable(int):?float  $buy  what one input costs, fees included
      * @param  ?float  $sell  what one unit of output sells for, before taxes
      * @param  ?float  $keep  the share of a sale left after taxes
      * @param  ?array  $refine  what one unit of output refines into, as ReactionService::reprocessing gives it

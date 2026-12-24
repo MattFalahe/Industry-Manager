@@ -67,6 +67,22 @@ class MarketPricingTest extends TestCase
         $this->assertNull(PriceService::unit(null, 'sell'));
     }
 
+    public function test_a_buy_order_pays_the_broker_fee_wherever_it_is_priced(): void
+    {
+        $quotes = [34 => ['sell' => 5.0, 'buy' => 4.0]];
+        $rates = fn (?float $broker, bool $buying, bool $selling) => ['sales' => 7.5, 'broker' => $broker, 'buy_orders' => $buying, 'sell_order' => $selling];
+
+        $this->assertEqualsWithDelta(4.06, PriceService::buyer($quotes, 'buy', $rates(1.5, true, true))(34), 1e-9);
+        $this->assertSame(5.0, PriceService::buyer($quotes, 'sell', $rates(1.5, false, true))(34));
+        $this->assertNull(PriceService::buyer($quotes, 'buy', $rates(1.5, true, true))(35));
+
+        // A fee nobody entered hides the profit on either kind of order.
+        $this->assertNull(MarketTax::keep($rates(null, true, false)));
+        $this->assertNull(MarketTax::keep($rates(null, false, true)));
+        $this->assertEqualsWithDelta(0.925, MarketTax::keep($rates(null, false, false)), 1e-9);
+        $this->assertSame(1.0, MarketTax::buying($rates(null, true, false)));
+    }
+
     public function test_without_manager_core_there_are_no_markets(): void
     {
         $prices = new PriceService();

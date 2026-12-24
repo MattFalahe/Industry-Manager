@@ -141,6 +141,12 @@
                             @endforeach
                         </div>
                     @endif
+                    @if($priced && ($orders[$formula] ?? 0) < $minimumOrders)
+                        <p class="im-text-warning mt-2 mb-0">
+                            <i class="fas fa-exclamation-triangle mr-1"></i>
+                            {{ $market['name'] }} has only {{ $orders[$formula] }} {{ $orders[$formula] === 1 ? 'sell order' : 'sell orders' }} for what this makes, so its price may say little about what it would sell for.
+                        </p>
+                    @endif
                     <p class="im-text-muted mt-2">
                         <i class="fas fa-info-circle mr-1"></i>
                         Here is {{ $facility['name'] ?? 'your facility' }}, with its rigs and your skills, from your production setup. Quantities are a cycle's average; a job rounds its total up once.
@@ -148,6 +154,8 @@
                             Inputs are bought and the output sold at {{ $market['name'] }}, after sales tax and broker fee. Job fees aren't counted.
                         @elseif(!$pricesAvailable)
                             With Manager Core installed, this page also shows what a cycle costs and earns.
+                        @elseif($market && !$feesKnown)
+                            {{ $market['name'] }} is a player structure, so profit shows once you enter its broker fee on the Production Setup page.
                         @endif
                     </p>
                 </div>
@@ -165,8 +173,19 @@
                             {{ number_format($formulas->count()) }} reaction formulas. Open one to see its inputs, output and cycle time.
                             @if($priced)
                                 Profit uses {{ $market['name'] }} prices, your facility and your skills, and alchemy is valued as what it refines into at {{ rtrim(rtrim(number_format($yield, 1), '0'), '.') }}%.
+                            @elseif($market && !$feesKnown)
+                                {{ $market['name'] }} is a player structure, so profit shows once you enter its broker fee on the Production Setup page.
                             @endif
                         </p>
+                        @if($priced)
+                            <form method="GET" action="{{ route('industry-manager.reactions') }}" class="form-inline mb-3">
+                                <input type="hidden" name="yield" value="{{ $yield }}">
+                                <label class="mr-2" for="im-orders">Only rank outputs with at least</label>
+                                <input type="number" id="im-orders" name="orders" class="form-control form-control-sm mr-2" style="width: 5rem" min="0" max="1000" value="{{ $minimumOrders }}">
+                                <span class="mr-2">sell orders</span>
+                                <button type="submit" class="btn btn-sm btn-im-primary">Apply</button>
+                            </form>
+                        @endif
                         <div class="table-responsive">
                             <table id="im-reactions-table" class="table im-table" style="width:100%">
                                 <thead>
@@ -178,6 +197,7 @@
                                             <th class="text-right">Inputs a cycle</th>
                                             <th class="text-right">Profit a cycle</th>
                                             <th class="text-right">Profit a day</th>
+                                            <th class="text-right">Sell orders</th>
                                         @endif
                                         <th class="text-right">Action</th>
                                     </tr>
@@ -189,10 +209,23 @@
                                             <td class="im-text-muted">{{ $f['formula_name'] }}</td>
                                             <td class="text-center">{{ number_format($f['output_qty']) }}</td>
                                             @if($priced)
-                                                @php $c = $cycles[$f['formula_type_id']] ?? null; @endphp
+                                                @php
+                                                    $c = $cycles[$f['formula_type_id']] ?? null;
+                                                    $sellOrders = $orders[$f['formula_type_id']] ?? 0;
+                                                    $thin = $sellOrders < $minimumOrders;
+                                                    // Thin markets sort after every real one, and before no price at all.
+                                                    $rank = $c['per_day'] ?? null;
+                                                    $rank = $rank === null ? -1e18 : ($thin ? $rank - 1e17 : $rank);
+                                                @endphp
                                                 <td class="text-right" data-order="{{ $c['input_cost'] ?? -1 }}">{{ $c && $c['input_cost'] !== null ? \IndustryManager\Helpers\Format::isk($c['input_cost']) : 'no price' }}</td>
                                                 <td class="text-right" data-order="{{ $c['profit'] ?? -1e18 }}">{{ $c && $c['profit'] !== null ? \IndustryManager\Helpers\Format::isk($c['profit']) : 'no price' }}</td>
-                                                <td class="text-right {{ $c && $c['per_day'] !== null ? ($c['per_day'] >= 0 ? 'im-num-profit' : 'im-num-loss') : '' }}" data-order="{{ $c['per_day'] ?? -1e18 }}">{{ $c && $c['per_day'] !== null ? \IndustryManager\Helpers\Format::isk($c['per_day']) : 'no price' }}</td>
+                                                <td class="text-right {{ $c && $c['per_day'] !== null ? ($c['per_day'] >= 0 ? 'im-num-profit' : 'im-num-loss') : '' }}" data-order="{{ $rank }}">{{ $c && $c['per_day'] !== null ? \IndustryManager\Helpers\Format::isk($c['per_day']) : 'no price' }}</td>
+                                                <td class="text-right" data-order="{{ $sellOrders }}">
+                                                    {{ number_format($sellOrders) }}
+                                                    @if($thin)
+                                                        <span class="im-text-warning im-step-meta">thin market</span>
+                                                    @endif
+                                                </td>
                                             @endif
                                             <td class="text-right">
                                                 <a href="{{ route('industry-manager.reactions', ['formula' => $f['formula_type_id']]) }}" class="btn btn-sm btn-im-primary">
@@ -221,7 +254,7 @@
             $('#im-reactions-table').DataTable({
                 order: priced ? [[5, 'desc']] : [[0, 'asc']],
                 pageLength: 25,
-                columnDefs: [{ orderable: false, targets: [priced ? 6 : 3] }]
+                columnDefs: [{ orderable: false, targets: [priced ? 7 : 3] }]
             });
         }
     });

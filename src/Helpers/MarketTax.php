@@ -62,14 +62,30 @@ class MarketTax
         ];
     }
 
-    /** The share of a sale left after taxes, or null while the broker fee is unknown. */
+    /** Whether every fee these trades pay is known, so that a profit can be worked out at all. */
+    public static function known(array $rates): bool
+    {
+        return $rates['broker'] !== null || (! $rates['sell_order'] && ! $rates['buy_orders']);
+    }
+
+    /** The share of a sale left after taxes, or null while a fee these trades pay is unknown. */
     public static function keep(array $rates): ?float
     {
-        if ($rates['sell_order'] && $rates['broker'] === null) {
+        if (! self::known($rates)) {
             return null;
         }
 
         return 1 - ($rates['sales'] + ($rates['sell_order'] ? $rates['broker'] : 0.0)) / 100;
+    }
+
+    /**
+     * What a bought item costs against its price: a buy order pays the
+     * broker fee on top. An unknown fee adds nothing here, and keep() holds
+     * the profit back.
+     */
+    public static function buying(array $rates): float
+    {
+        return $rates['buy_orders'] && $rates['broker'] !== null ? 1 + $rates['broker'] / 100 : 1.0;
     }
 
     private static function level(array $levels, int $skill): int

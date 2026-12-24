@@ -35,6 +35,19 @@ class IndustrySkillTest extends TestCase
         $this->assertSame(1.0, (float) IndustrySkill::timeMultiplier(IndustryActivity::RESEARCH_TE, $levels));
     }
 
+    /** A Purifier asks for two science skills and two construction ones, each worth 1% a level. */
+    public function test_the_skills_a_blueprint_asks_for_speed_up_building_it(): void
+    {
+        $asked = [['skill_id' => 3395], ['skill_id' => 11445], ['skill_id' => 11433], ['skill_id' => IndustrySkill::INDUSTRY]];
+        $levels = [3395 => 5, 11445 => 4, IndustrySkill::INDUSTRY => 5];
+
+        $this->assertEqualsWithDelta(0.8 * 0.95 * 0.96, IndustrySkill::timeMultiplier(IndustryActivity::MANUFACTURING, $levels, $asked), 1e-9);
+        // Only the ones it asks for, and only for building.
+        $this->assertEqualsWithDelta(0.8, IndustrySkill::timeMultiplier(IndustryActivity::MANUFACTURING, $levels), 1e-9);
+        $this->assertSame(1.0, (float) IndustrySkill::timeMultiplier(IndustryActivity::REACTIONS, $levels, $asked));
+        $this->assertEqualsWithDelta(0.9, IndustrySkill::timeMultiplier(IndustryActivity::MANUFACTURING, [81896 => 5], [['skill_id' => 81896]]), 1e-9);
+    }
+
     public function test_an_untrained_character_runs_one_job_of_each_kind_at_base_speed(): void
     {
         $this->assertSame(['manufacturing' => 1, 'science' => 1, 'reactions' => 1], IndustrySkill::slots([]));

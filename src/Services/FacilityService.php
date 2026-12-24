@@ -19,6 +19,9 @@ use IndustryManager\Helpers\TypeNames;
  */
 class FacilityService
 {
+    /** CCP's rigSize, on structures and rigs alike. */
+    private const RIG_SIZE_ATTRIBUTE = 1547;
+
     private CharacterResolver $resolver;
 
     public function __construct(?CharacterResolver $resolver = null)
@@ -169,6 +172,10 @@ class FacilityService
         if (count($rigs) > 3) {
             return 'A structure takes three rigs at most.';
         }
+        $wrong = self::wrongSize($type, $rigs, $this->rigSizes(array_merge([$type], $rigs)));
+        if ($wrong !== null) {
+            return $rigChoices[$wrong] . ' doesn\'t fit that structure. Pick a rig of its size.';
+        }
 
         $tax = $in['facility_tax'] ?? null;
         $tax = is_numeric($tax) ? max(0.0, min(50.0, (float) $tax)) : null;
@@ -185,6 +192,36 @@ class FacilityService
         ]);
 
         return null;
+    }
+
+    /**
+     * The first rig made for another size of structure, or null when they
+     * all fit. A size that isn't known fits anything.
+     *
+     * @param  int[]  $rigs
+     * @param  array<int,int>  $sizes  by type id
+     */
+    public static function wrongSize(int $structure, array $rigs, array $sizes): ?int
+    {
+        foreach ($rigs as $rig) {
+            if (isset($sizes[$structure], $sizes[$rig]) && $sizes[$rig] !== $sizes[$structure]) {
+                return $rig;
+            }
+        }
+
+        return null;
+    }
+
+    /** @return array<int,int>  rig size by type id: 2 medium, 3 large, 4 extra large */
+    private function rigSizes(array $typeIds): array
+    {
+        return DB::table('dgmTypeAttributes')
+            ->where('attributeID', self::RIG_SIZE_ATTRIBUTE)
+            ->whereIn('typeID', $typeIds)
+            ->get(['typeID', 'valueInt', 'valueFloat'])
+            ->mapWithKeys(fn ($r) => [(int) $r->typeID => (int) ($r->valueInt ?? $r->valueFloat)])
+            ->filter()
+            ->all();
     }
 
     public function deleteFacility(int $id): void

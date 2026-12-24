@@ -91,12 +91,6 @@
                 <h3 class="card-title mb-0"><i class="fas fa-industry mr-2"></i> Facilities</h3>
             </div>
             <div class="card-body">
-                @if(session('success'))
-                    <div class="alert im-inline-alert alert-mc-success"><i class="fas fa-check-circle mr-2"></i>{{ session('success') }}</div>
-                @endif
-                @if(session('error'))
-                    <div class="alert im-inline-alert alert-warning"><i class="fas fa-exclamation-triangle mr-2"></i>{{ session('error') }}</div>
-                @endif
 
                 <p class="im-text-muted">Structures your corporations own are picked up from SeAT with the rigs fitted to them, so they never need adding here. Add the ones your members build in but don't own, such as an alliance Sotiyo or a public Azbel, with the rigs fitted to them. Every user can then pick them on the Setup page.</p>
 

@@ -42,6 +42,23 @@ class Decryptor
     public const SKILL_MULTIPLIER_AT_V = 1.4583;
 
     /**
+     * The decryptors that leave a copy at this ME and TE. Two of them give
+     * the same pair, and a copy none of them would give (from before a
+     * change of CCP's, say) counts as invented without one.
+     *
+     * @return int[]  LIST keys
+     */
+    public static function leaving(int $me, int $te): array
+    {
+        $found = array_keys(array_filter(
+            self::LIST,
+            fn (array $d) => self::BASE_ME + $d['me'] === $me && self::BASE_TE + $d['te'] === $te
+        ));
+
+        return $found !== [] ? $found : [0];
+    }
+
+    /**
      * The skills' share of the success chance, from the skills the invention
      * requires: 1, plus Encryption Methods over 40, plus each datacore skill
      * over 30.

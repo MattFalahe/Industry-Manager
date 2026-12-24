@@ -15,6 +15,8 @@ use IndustryManager\Services\BlueprintRepository;
 use IndustryManager\Services\BuildTools;
 use IndustryManager\Services\CharacterResolver;
 use IndustryManager\Services\FacilityService;
+use IndustryManager\Services\InventionCalculator;
+use IndustryManager\Services\InventionCosting;
 use IndustryManager\Services\OpportunityService;
 use IndustryManager\Services\PriceService;
 use IndustryManager\Services\ProductionCalculator;
@@ -69,7 +71,8 @@ class WorkbenchController extends Controller
     {
         $bp = QueryParam::wholeNumber($request->query('bp'));
         $owned = $bp !== null ? $blueprints->forUser()->where('type_id', $bp) : collect();
-        $best = $owned->sortByDesc('me')->first();
+        // Only an original can be researched, whatever ME its copies are at.
+        $best = BlueprintRepository::best($owned->where('is_bpo', true));
 
         $fromMe = max(0, min(10, (int) $request->query('from_me', $best['me'] ?? 0)));
         $toMe = max(0, min(10, (int) $request->query('to_me', 10)));
@@ -111,7 +114,9 @@ class WorkbenchController extends Controller
 
                 $market = $prices->marketFor($setup['market']);
                 if ($market !== null && isset($plan['lines'][IndustryActivity::RESEARCH_ME])) {
-                    $plan['savings'] = $this->researchSavings($calc, $prices, $market, $setup, $facility, $levels, $bp, $fromMe, $plan['lines'][IndustryActivity::RESEARCH_ME]['levels']);
+                    $taxCharacter = $setup['seller_character_id'] ?? $characterId;
+                    $rates = MarketTax::rates($taxCharacter ? $skills->levels($taxCharacter) : [], $setup, $market['structure']);
+                    $plan['savings'] = $this->researchSavings($calc, $prices, $market, $setup, $facility, $levels, $rates, $bp, $fromMe, $plan['lines'][IndustryActivity::RESEARCH_ME]['levels']);
                     $plan['market'] = $market;
                 }
             }
@@ -139,7 +144,7 @@ class WorkbenchController extends Controller
      *
      * @return array<int, ?float> ISK saved a run, by ME level
      */
-    private function researchSavings(ProductionCalculator $calc, PriceService $prices, array $market, array $setup, array $facility, array $levels, int $bp, int $fromMe, array $rows): array
+    private function researchSavings(ProductionCalculator $calc, PriceService $prices, array $market, array $setup, array $facility, array $levels, array $rates, int $bp, int $fromMe, array $rows): array
     {
         $tools = new BuildTools($calc, $setup, $facility, $levels);
         $recipe = $tools->recipe($bp, IndustryActivity::MANUFACTURING);
@@ -151,8 +156,7 @@ class WorkbenchController extends Controller
         $types = BuildTools::typesOf($draft);
         $quotes = $prices->quotes($types, $market['key']);
         $prices->hold($types, $market['key']);
-        $side = $setup['material_price'];
-        $costing = $tools->costing(fn (int $t) => PriceService::unit($quotes[$t] ?? null, $side));
+        $costing = $tools->costing(PriceService::buyer($quotes, $setup['material_price'], $rates));
 
         $perRun = max(1, (int) ($recipe['product_quantity'] ?? 1));
         $start = $costing->perUnit($recipe, IndustryActivity::MANUFACTURING, $fromMe);
@@ -173,9 +177,10 @@ class WorkbenchController extends Controller
         FacilityService $facilities,
         SkillService $skills,
         CharacterResolver $resolver,
-        PriceService $prices
+        PriceService $prices,
+        InventionCalculator $inventions
     ) {
-        $minimumOrders = is_numeric($request->query('orders')) ? max(0, min(1000, (int) $request->query('orders'))) : self::MINIMUM_SELL_ORDERS;
+        $minimumOrders = self::minimumOrders($request);
         $setup = $setups->get();
         $market = $prices->marketFor($setup['market']);
         $result = null;
@@ -187,34 +192,74 @@ class WorkbenchController extends Controller
             $opportunities = new OpportunityService($tools);
 
             $owned = $blueprints->groupByType($blueprints->forUser());
-            $types = $opportunities->typesFor($owned->pluck('type_id')->all());
+            $map = $inventions->byProduct();
+            $types = array_values(array_unique(array_merge(
+                $opportunities->typesFor($owned->pluck('type_id')->all()),
+                InventionCosting::typesFor($map, OpportunityService::inventedCopies($owned))
+            )));
             $quotes = $prices->quotes($types, $market['key']);
             $prices->hold($types, $market['key']);
 
-            $buySide = $setup['material_price'];
             $sellSide = $setup['product_price'];
             $taxCharacter = $setup['seller_character_id'] ?? $characterId;
-            $keep = MarketTax::keep(MarketTax::rates($taxCharacter ? $skills->levels($taxCharacter) : [], $setup, $market['structure']));
+            $rates = MarketTax::rates($taxCharacter ? $skills->levels($taxCharacter) : [], $setup, $market['structure']);
+            $keep = MarketTax::keep($rates);
+            $buy = PriceService::buyer($quotes, $setup['material_price'], $rates);
+            $seeded = $blueprints->seeded($owned->pluck('type_id')->all());
+            // Selling straight away is selling to the buy orders, so those are what can run out.
+            $volume = $sellSide === 'buy' ? 'buy_volume' : 'sell_volume';
 
-            $result = $opportunities->rank(
-                $owned,
-                $tools->costing(fn (int $type) => PriceService::unit($quotes[$type] ?? null, $buySide)),
-                fn (int $type) => PriceService::unit($quotes[$type] ?? null, $sellSide),
-                fn (int $type) => $quotes[$type]['sell_orders'] ?? null,
-                $keep,
-                IndustrySkill::timeMultiplier(IndustryActivity::MANUFACTURING, $levels),
-                $minimumOrders
-            );
+            $result = $opportunities->rank($owned, [
+                'costing' => $tools->costing($buy),
+                'sell' => fn (int $type) => PriceService::unit($quotes[$type] ?? null, $sellSide),
+                'orders' => fn (int $type) => $quotes[$type]['sell_orders'] ?? null,
+                'listed' => fn (int $type) => $quotes[$type][$volume] ?? null,
+                'keep' => $keep,
+                'invention' => new InventionCosting($map, $levels, $buy),
+                'seeded' => fn (int $blueprint) => isset($seeded[$blueprint]),
+                'minimum_orders' => $minimumOrders,
+            ]);
             $result['keep'] = $keep;
         }
+
+        // The table is built in the browser from bare values: a page of
+        // finished markup for every blueprint runs to megabytes.
+        $round = fn (?float $v) => $v === null ? null : round($v, abs($v) < 1000 ? 2 : 0);
+        $rows = array_map(fn ($r) => [
+            $r['blueprint_type_id'],
+            $r['blueprint'],
+            $r['me'],
+            $r['te'],
+            $r['runs_left'],
+            $r['origin'],
+            $round($r['cost']),
+            $round($r['invention']),
+            $round($r['price']),
+            $round($r['profit']),
+            $r['roi'] === null ? null : round($r['roi'], 1),
+            $r['units_a_day'] === null ? null : round($r['units_a_day'], 1),
+            $r['limit'],
+            $round($r['per_day']),
+            (int) $r['orders'],
+        ], $result['ranked'] ?? []);
 
         return view('industry-manager::opportunities.index', [
             'market' => $market,
             'result' => $result,
+            'rows' => $rows,
+            'sellingToBuyOrders' => $setup['product_price'] === 'buy',
             'minimumOrders' => $minimumOrders,
             'pricesAvailable' => $prices->available(),
             'sdeReady' => IndustryData::isInstalled(),
         ]);
+    }
+
+    /** The fewest sell orders a product may have and still be ranked, from ?orders=. */
+    public static function minimumOrders(Request $request): int
+    {
+        $asked = $request->query('orders');
+
+        return is_numeric($asked) ? max(0, min(1000, (int) $asked)) : self::MINIMUM_SELL_ORDERS;
     }
 
     public function addFacility(Request $request, FacilityService $facilities)

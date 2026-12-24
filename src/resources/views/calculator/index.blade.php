@@ -31,6 +31,13 @@
             <div class="card-body">
                 <form method="GET" action="{{ route('industry-manager.calculator') }}" class="im-calc-form">
                     <input type="hidden" name="activity" value="{{ $activity }}">
+                    {{-- Buy and build choices outlive a change of runs or ME, but not of blueprint. --}}
+                    @if(!empty($overrides))
+                        <input type="hidden" name="chosen_for" value="{{ $bp }}">
+                        @foreach($overrides as $type => $choice)
+                            <input type="hidden" name="{{ $choice }}[]" value="{{ $type }}">
+                        @endforeach
+                    @endif
                     <div class="form-row align-items-end">
                         <div class="form-group col-md-4">
                             <label>{{ $reaction ? 'Reaction formula type ID' : 'Blueprint type ID' }}</label>
@@ -65,12 +72,12 @@
                             </button>
                         </div>
                     </div>
-                    @if(!empty($ownedMeOptions) && !$reaction)
+                    @if(!empty($ownedLevels) && !$reaction)
                         <div class="im-owned-me">
-                            <span class="im-text-muted">You own this blueprint at ME:</span>
-                            @foreach($ownedMeOptions as $ownMe)
-                                <a href="{{ route('industry-manager.calculator', ['bp' => $bp, 'me' => $ownMe, 'te' => $te, 'runs' => $runs]) }}"
-                                   class="im-pill {{ $me === $ownMe ? 'active' : '' }}">ME {{ $ownMe }}</a>
+                            <span class="im-text-muted">You own this blueprint at:</span>
+                            @foreach(array_slice($ownedLevels, 0, 12) as $level)
+                                <a href="{{ request()->fullUrlWithQuery(['me' => $level['me'], 'te' => $level['te']]) }}"
+                                   class="im-pill {{ $me === $level['me'] && $te === $level['te'] ? 'active' : '' }}">ME {{ $level['me'] }} / TE {{ $level['te'] }}</a>
                             @endforeach
                         </div>
                     @endif
@@ -115,7 +122,7 @@
                 $isk = fn ($v) => $v === null ? 'no price' : \IndustryManager\Helpers\Format::isk((float) $v);
                 $pct = fn ($v) => \IndustryManager\Helpers\Format::percent((float) $v) . '%';
                 // A choice to buy or build one part, kept in the address so it can be shared.
-                $overrideUrl = function (int $type, ?string $to) use ($overrides) {
+                $overrideUrl = function (int $type, ?string $to) use ($overrides, $bp) {
                     $next = $overrides;
                     unset($next[$type]);
                     if ($to !== null) {
@@ -123,6 +130,7 @@
                     }
 
                     return request()->fullUrlWithQuery([
+                        'chosen_for' => $next ? $bp : null,
                         'buy' => array_keys(array_filter($next, fn ($c) => $c === 'buy')) ?: null,
                         'build' => array_keys(array_filter($next, fn ($c) => $c === 'build')) ?: null,
                     ]);
@@ -240,7 +248,7 @@
                                         <td>
                                             @if($s['runs'] <= 0)
                                             @elseif($match && $match['originals'] > 0)
-                                                <span class="im-badge im-badge-bpo">Original</span> <span class="im-text-muted">ME {{ $match['best_me'] }}</span>
+                                                <span class="im-badge im-badge-bpo">Original</span> <span class="im-text-muted">ME {{ $match['best_me'] }} / TE {{ $match['best_te'] }}</span>
                                             @elseif($match && $match['copies'] > 0)
                                                 <span class="im-badge {{ $match['enough'] ? 'im-badge-bpc' : 'im-step-missing' }}">{{ $match['copies'] }} {{ $match['copies'] === 1 ? 'copy' : 'copies' }}</span>
                                                 <span class="im-text-muted">{{ number_format($match['copy_runs']) }} runs</span>
@@ -428,7 +436,7 @@
                             @foreach($picker->take(60) as $p)
                                 <a href="{{ route('industry-manager.calculator', ['bp' => $p['type_id'], 'me' => $p['best_me'], 'te' => $p['best_te']]) }}" class="im-picker-item">
                                     <span class="im-picker-name">{{ $p['type_name'] }}</span>
-                                    <span class="im-picker-meta">ME {{ $p['best_me'] }} · {{ $p['total'] }} owned</span>
+                                    <span class="im-picker-meta">ME {{ $p['best_me'] }} / TE {{ $p['best_te'] }} · {{ $p['total'] }} owned</span>
                                 </a>
                             @endforeach
                         </div>

@@ -58,12 +58,12 @@
                         <span class="im-quicklink-title">Blueprint Library</span>
                         <span class="im-quicklink-sub">Browse your originals &amp; copies</span>
                     </a>
-                    <a href="{{ route('industry-manager.calculator') }}" class="im-quicklink">
-                        <i class="fas fa-calculator"></i>
-                        <span class="im-quicklink-title">Production Calculator</span>
-                        <span class="im-quicklink-sub">Materials &amp; build tree at your ME/TE</span>
-                    </a>
                     @can('industry-manager.calculate')
+                        <a href="{{ route('industry-manager.calculator') }}" class="im-quicklink">
+                            <i class="fas fa-calculator"></i>
+                            <span class="im-quicklink-title">Production Calculator</span>
+                            <span class="im-quicklink-sub">Materials &amp; build tree at your ME/TE</span>
+                        </a>
                         <a href="{{ route('industry-manager.opportunities') }}" class="im-quicklink">
                             <i class="fas fa-chart-line"></i>
                             <span class="im-quicklink-title">What to Build</span>

@@ -29,10 +29,13 @@
             </div>
             <div class="card-body">
                 <p class="im-text-muted">
-                    Showing {{ number_format($groups->count()) }} blueprint type(s) across {{ number_format($totalBlueprints) }} blueprint(s) you can see. Originals and copies are grouped per type. Click <strong>Calculate</strong> to break down what a blueprint needs to build.
+                    Showing {{ number_format(count($rows)) }} blueprint type(s) across {{ number_format($totalBlueprints) }} blueprint(s) you can see. Originals and copies are grouped per type, with the ME and TE of the best one.
+                    @can('industry-manager.calculate')
+                        Click <strong>Calculate</strong> to break down what a blueprint needs to build.
+                    @endcan
                 </p>
 
-                @if($groups->isEmpty())
+                @if(empty($rows))
                     <div class="im-empty-state">
                         <i class="fas fa-scroll"></i>
                         <p>No blueprints found for your characters or corporations.</p>
@@ -49,47 +52,11 @@
                                     <th class="text-center">Best ME</th>
                                     <th class="text-center">Best TE</th>
                                     <th>Owner(s)</th>
-                                    <th class="text-right">Action</th>
+                                    @can('industry-manager.calculate')
+                                        <th class="text-right">Action</th>
+                                    @endcan
                                 </tr>
                             </thead>
-                            <tbody>
-                                @foreach($groups as $g)
-                                    <tr>
-                                        <td>
-                                            <span class="im-bp-name">{{ $g['type_name'] }}</span>
-                                        </td>
-                                        <td class="text-center">
-                                            @if($g['bpo_count'] > 0)
-                                                <span class="im-badge im-badge-bpo">{{ $g['bpo_count'] }}</span>
-                                            @else
-                                                <span class="im-text-muted">&mdash;</span>
-                                            @endif
-                                        </td>
-                                        <td class="text-center">
-                                            @if($g['bpc_count'] > 0)
-                                                <span class="im-badge im-badge-bpc">{{ $g['bpc_count'] }}</span>
-                                            @else
-                                                <span class="im-text-muted">&mdash;</span>
-                                            @endif
-                                        </td>
-                                        <td class="text-center" data-order="{{ $g['best_me'] }}">
-                                            <span class="im-eff im-eff-me">{{ $g['best_me'] }}</span>
-                                        </td>
-                                        <td class="text-center" data-order="{{ $g['best_te'] }}">
-                                            <span class="im-eff im-eff-te">{{ $g['best_te'] }}</span>
-                                        </td>
-                                        <td>
-                                            <span class="im-text-muted">{{ implode(', ', array_slice($g['owners'], 0, 3)) }}@if(count($g['owners']) > 3) +{{ count($g['owners']) - 3 }}@endif</span>
-                                        </td>
-                                        <td class="text-right">
-                                            <a href="{{ route('industry-manager.calculator', ['bp' => $g['type_id'], 'me' => $g['best_me']]) }}"
-                                               class="btn btn-sm btn-im-primary">
-                                                <i class="fas fa-calculator mr-1"></i> Calculate
-                                            </a>
-                                        </td>
-                                    </tr>
-                                @endforeach
-                            </tbody>
                         </table>
                     </div>
                 @endif
@@ -102,16 +69,53 @@
 @push('javascript')
 <script>
     $(function () {
-        if ($.fn.DataTable && document.getElementById('im-blueprints-table')) {
-            $('#im-blueprints-table').DataTable({
-                order: [[0, 'asc']],
-                pageLength: 25,
-                lengthMenu: [[10, 25, 50, 100, -1], [10, 25, 50, 100, 'All']],
-                columnDefs: [
-                    { orderable: false, targets: [6] }
-                ]
+        if (!$.fn.DataTable || !document.getElementById('im-blueprints-table')) {
+            return;
+        }
+
+        // type id, name, originals, copies, best ME, best TE, owners
+        var rows = @json($rows);
+        var calculator = @json(auth()->user()->can('industry-manager.calculate') ? route('industry-manager.calculator') : null);
+        var text = $.fn.dataTable.render.text().display;
+        var count = function (badge) {
+            return function (n, type) {
+                if (type !== 'display') { return n; }
+                return n > 0 ? '<span class="im-badge ' + badge + '">' + n + '</span>' : '<span class="im-text-muted">&mdash;</span>';
+            };
+        };
+        var level = function (css) {
+            return function (n, type) {
+                return type === 'display' ? '<span class="im-eff ' + css + '">' + n + '</span>' : n;
+            };
+        };
+        var columns = [
+            { data: 1, render: function (name, type) { return type === 'display' ? '<span class="im-bp-name">' + text(name) + '</span>' : name; } },
+            { data: 2, className: 'text-center', render: count('im-badge-bpo') },
+            { data: 3, className: 'text-center', render: count('im-badge-bpc') },
+            { data: 4, className: 'text-center', render: level('im-eff-me') },
+            { data: 5, className: 'text-center', render: level('im-eff-te') },
+            { data: 6, render: function (owners, type) { return type === 'display' ? '<span class="im-text-muted">' + text(owners) + '</span>' : owners; } }
+        ];
+        if (calculator) {
+            columns.push({
+                data: 0,
+                className: 'text-right',
+                orderable: false,
+                searchable: false,
+                render: function (id, type, row) {
+                    return '<a href="' + calculator + '?bp=' + id + '&amp;me=' + row[4] + '&amp;te=' + row[5] + '" class="btn btn-sm btn-im-primary"><i class="fas fa-calculator mr-1"></i> Calculate</a>';
+                }
             });
         }
+
+        $('#im-blueprints-table').DataTable({
+            data: rows,
+            columns: columns,
+            deferRender: true,
+            order: [[0, 'asc']],
+            pageLength: 25,
+            lengthMenu: [[10, 25, 50, 100, -1], [10, 25, 50, 100, 'All']]
+        });
     });
 </script>
 @endpush

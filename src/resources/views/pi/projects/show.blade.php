@@ -11,9 +11,6 @@
 <div class="industry-manager-wrapper">
     <div class="industry-manager im-pi">
 
-        @if(session('success'))
-            <div class="alert im-inline-alert alert-mc-success"><i class="fas fa-check-circle mr-2"></i>{{ session('success') }}</div>
-        @endif
 
         <div class="card card-dark">
             <div class="card-header d-flex justify-content-between align-items-center">
@@ -146,28 +143,39 @@
                 @if(empty($required))
                     <p class="im-text-muted">Add objectives to see the full PI material requirement.</p>
                 @else
-                    <p class="im-text-muted">Every material the objectives need across all tiers, and whether your assigned planets currently produce it. Supply is the live output rate of assigned colonies.</p>
+                    @php $idle = collect($required)->whereNull('hours')->count(); @endphp
+                    <p class="im-text-muted">Every material the objectives need across all tiers, and how long your assigned planets take to make that much at the rate they run now.</p>
+                    <p>
+                        @if($idle > 0)
+                            Your assigned planets make nothing of {{ $idle }} of the {{ count($required) }} materials, so the project can't finish on them alone.
+                        @elseif($slowest)
+                            At this rate the project takes <strong>{{ \IndustryManager\Helpers\Format::duration((int) ceil($slowest['hours'] * 3600)) }}</strong>, and {{ $slowest['name'] }} is the slowest part.
+                        @endif
+                    </p>
                     <table class="table im-table im-table-compact">
-                        <thead><tr><th>Tier</th><th>Material</th><th class="text-right">Required (total)</th><th class="text-right">Assigned supply /hr</th><th class="text-center">Coverage</th></tr></thead>
+                        <thead><tr><th>Tier</th><th>Material</th><th class="text-right">Required (total)</th><th class="text-right">Assigned supply /hr</th><th class="text-right">Time to make it</th></tr></thead>
                         <tbody>
                             @foreach($required as $r)
                                 <tr>
                                     <td><span class="im-tier-badge im-tier-{{ $r['tier'] ?? 'x' }}">{{ \IndustryManager\Helpers\PiTier::shortLabel($r['tier'] ?? null) }}</span></td>
                                     <td>{{ $r['name'] }}</td>
                                     <td class="text-right">{{ number_format($r['quantity']) }}</td>
-                                    <td class="text-right">{{ $r['supplied_rate'] ? number_format($r['supplied_rate']) : '—' }}</td>
-                                    <td class="text-center">
-                                        @if($r['covered'])
-                                            <span class="im-badge im-status-ready"><i class="fas fa-check"></i></span>
+                                    <td class="text-right">{{ $r['supplied_rate'] > 0 ? number_format($r['supplied_rate'], $r['supplied_rate'] < 10 ? 1 : 0) : '—' }}</td>
+                                    <td class="text-right">
+                                        @if($r['hours'] !== null)
+                                            {{ \IndustryManager\Helpers\Format::duration((int) ceil($r['hours'] * 3600)) }}
                                         @else
-                                            <span class="im-badge im-status-cancelled"><i class="fas fa-times"></i> gap</span>
+                                            <span class="im-badge im-status-cancelled">not produced</span>
+                                        @endif
+                                        @if($r['stopped'] > 0)
+                                            <span class="im-text-warning im-step-meta">{{ $r['stopped'] }} {{ $r['stopped'] === 1 ? 'extractor has' : 'extractors have' }} stopped</span>
                                         @endif
                                     </td>
                                 </tr>
                             @endforeach
                         </tbody>
                     </table>
-                    <p class="im-text-muted" style="font-size:0.8rem;"><i class="fas fa-info-circle mr-1"></i> Required is the absolute amount to hit your targets once. Supply is a per-hour rate from assigned planets, shown for coverage; full rate-vs-target reconciliation comes later.</p>
+                    <p class="im-text-muted" style="font-size:0.8rem;"><i class="fas fa-info-circle mr-1"></i> Required is what it takes to hit your targets once. An extractor counts only while its program runs. SeAT can't see whether a factory has the inputs it needs, so factories count as always running.</p>
                 @endif
             </div>
         </div>

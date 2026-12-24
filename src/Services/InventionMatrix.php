@@ -10,6 +10,7 @@ use IndustryManager\Helpers\Decryptor;
  * the failed attempts, and what it earns.
  *
  * The T1 copy an attempt uses up isn't priced: most people copy their own.
+ * A relic is, by the caller, along with the datacores.
  */
 class InventionMatrix
 {
@@ -17,7 +18,8 @@ class InventionMatrix
      * @param  array{base_probability:float, base_runs:int}  $outcome
      * @param  array{skill:float, datacores:?float, decryptor_price:array<int,?float>, per_run:int,
      *               build:callable(int):?float, price:?float, keep:?float}  $opts
-     *         skill: the skills' multiplier on the chance; datacores: one attempt's datacores;
+     *         skill: the skills' multiplier on the chance; datacores: one attempt's datacores
+     *         and relic;
      *         per_run: units one run of the T2 blueprint makes; build: materials for one unit
      *         at an ME; price: what one unit sells for; keep: the share left after taxes
      */

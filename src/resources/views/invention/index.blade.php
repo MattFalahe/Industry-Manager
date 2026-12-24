@@ -115,7 +115,7 @@
                                                 <th>Decryptor</th>
                                                 <th class="text-right">Chance</th>
                                                 <th class="text-right">Runs</th>
-                                                <th class="text-right">ME / TE</th>
+                                                <th class="text-right text-nowrap">ME / TE</th>
                                                 @if($priced)
                                                     <th class="text-right">Attempt</th>
                                                     <th class="text-right">Invention a unit</th>
@@ -136,7 +136,7 @@
                                                     </td>
                                                     <td class="text-right">{{ number_format($r['chance'] * 100, 1) }}%</td>
                                                     <td class="text-right">{{ $r['runs'] }}</td>
-                                                    <td class="text-right">{{ $r['me'] }} / {{ $r['te'] }}</td>
+                                                    <td class="text-right text-nowrap">{{ $r['me'] }} / {{ $r['te'] }}</td>
                                                     @if($priced)
                                                         <td class="text-right">{{ $isk($r['attempt']) }}</td>
                                                         <td class="text-right">{{ $isk($r['invent_per_unit']) }}</td>
@@ -153,7 +153,8 @@
                                     <i class="fas fa-info-circle mr-1"></i>
                                     An invented copy starts at ME {{ $baseMe }} and TE {{ $baseTe }}, and the decryptor adds to both.
                                     @if($priced)
-                                        Invention a unit is one attempt's datacores and decryptor, over the chance, spread across the copy's runs. Build a unit is the materials at the copy's ME, at {{ $market['name'] }}. The T1 copy each attempt uses, and job fees, aren't counted.
+                                        Invention a unit is one attempt's {{ $data['relic'] ? 'relic, datacores' : 'datacores' }} and decryptor, over the chance, spread across the copy's runs. Build a unit is the materials at the copy's ME, at {{ $market['name'] }}.
+                                        {{ $data['relic'] ? 'Job fees aren\'t counted.' : 'The T1 copy each attempt uses, and job fees, aren\'t counted.' }}
                                     @elseif(!$pricesAvailable)
                                         With Manager Core installed, this table also shows what each choice costs and earns.
                                     @endif

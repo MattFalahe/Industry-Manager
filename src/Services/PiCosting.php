@@ -55,8 +55,9 @@ class PiCosting
     }
 
     /**
-     * @return array{buy:?float, make:?float, cost:?float, choice:string, tax:float, made:bool}
-     *         cost is the cheaper of the two; made is whether a schematic makes it
+     * @return array{buy:?float, make:?float, cost:?float, choice:string, compared:bool, tax:float, made:bool}
+     *         cost is the cheaper of the two, or the only one known; compared is whether both are;
+     *         made is whether a schematic makes it
      */
     public function unit(int $type): array
     {
@@ -67,7 +68,7 @@ class PiCosting
         $buy = ($this->price)($type);
         $recipe = isset($this->open[$type]) ? null : ($this->recipe)($type);
         if (! $recipe || empty($recipe['output'])) {
-            return $this->memo[$type] = ['buy' => $buy, 'make' => null, 'cost' => $buy, 'choice' => 'buy', 'tax' => 0.0, 'made' => false];
+            return $this->memo[$type] = ['buy' => $buy, 'make' => null, 'cost' => $buy, 'choice' => 'buy', 'compared' => false, 'tax' => 0.0, 'made' => false];
         }
 
         $this->open[$type] = true;
@@ -91,6 +92,7 @@ class PiCosting
             'make' => $make,
             'cost' => $choice === 'buy' ? $buy : $make,
             'choice' => $choice,
+            'compared' => $buy !== null && $make !== null,
             'tax' => $tax / $perCycle,
             'made' => true,
         ];

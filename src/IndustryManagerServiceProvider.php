@@ -3,6 +3,7 @@
 namespace IndustryManager;
 
 use IndustryManager\Console\Commands\ImportSdeCommand;
+use IndustryManager\Console\Commands\ReleasePricesCommand;
 use IndustryManager\Database\Seeders\ScheduleSeeder;
 use Seat\Services\AbstractSeatPlugin;
 
@@ -32,6 +33,7 @@ class IndustryManagerServiceProvider extends AbstractSeatPlugin
         // no effect.
         $imCommands = [
             ImportSdeCommand::class,
+            ReleasePricesCommand::class,
         ];
 
         if (! empty($imCommands)) {

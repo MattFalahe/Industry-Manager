@@ -215,6 +215,28 @@ class BuildCostingTest extends TestCase
         $this->assertNull($ledger['profit']);
     }
 
+    /** What isn't priced can't read as free, or the build looks better for it. */
+    public function test_there_is_no_profit_while_part_of_the_cost_is_unknown(): void
+    {
+        $plan = self::plan(fn (int $type) => self::BUILDABLE[$type] ?? null);
+        $npc = ['sales' => 7.5, 'broker' => 3.0, 'buy_orders' => false, 'sell_order' => true];
+        $prices = self::PRICES;
+        unset($prices[400]);
+
+        $partial = CostLedger::of($plan, $prices, $prices, 3000.0, $npc);
+        $this->assertGreaterThan(0, $partial['cost']);
+        foreach (['profit', 'margin', 'break_even', 'cost_per_unit', 'profit_per_slot_day'] as $key) {
+            $this->assertNull($partial[$key], $key);
+            $this->assertNotNull(CostLedger::of($plan, self::PRICES, self::PRICES, 3000.0, $npc)[$key], $key);
+        }
+
+        // A structure's broker fee nobody entered is just as unknown.
+        $structure = CostLedger::of($plan, self::PRICES, self::PRICES, 3000.0, ['sales' => 7.5, 'broker' => null, 'buy_orders' => true, 'sell_order' => false]);
+        $this->assertFalse($structure['complete']);
+        $this->assertNull($structure['profit']);
+        $this->assertNull($structure['break_even']);
+    }
+
     public function test_cash_counts_only_what_is_missing(): void
     {
         $plan = self::plan(fn (int $type) => self::BUILDABLE[$type] ?? null);

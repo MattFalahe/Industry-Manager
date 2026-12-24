@@ -107,13 +107,11 @@ class PiProjectController extends Controller
 
         $data = $request->validate(['planet' => 'required|string']);
         $parts = explode(':', $data['planet']);
-        if (count($parts) === 2) {
-            $svc->assignPlanet($project, (int) $parts[0], (int) $parts[1]);
-        }
+        $assigned = count($parts) === 2 && $svc->assignPlanet($project, (int) $parts[0], (int) $parts[1]);
 
         return redirect()
             ->route('industry-manager.pi.projects.show', ['id' => $id])
-            ->with('success', 'Planet assigned.');
+            ->with($assigned ? 'success' : 'error', $assigned ? 'Planet assigned.' : 'That planet isn\'t one of your colonies, so it wasn\'t assigned.');
     }
 
     public function unassignPlanet(int $id, int $rowId, PiProjectService $svc)

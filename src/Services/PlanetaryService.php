@@ -46,6 +46,13 @@ class PlanetaryService
         return DB::table('character_planets')->whereIn('character_id', $ids)->exists();
     }
 
+    /** Whether this is a colony of one of the user's own characters. */
+    public function hasColony(int $characterId, int $planetId): bool
+    {
+        return in_array($characterId, $this->charIds(), true)
+            && DB::table('character_planets')->where('character_id', $characterId)->where('planet_id', $planetId)->exists();
+    }
+
     /**
      * @return Collection<int,array>
      */

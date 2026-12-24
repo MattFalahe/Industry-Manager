@@ -12,13 +12,66 @@ use IndustryManager\Helpers\IndustryData;
  * blueprint: datacores, base success probability, invented T2 BPC + its base
  * run count, required skills, and time.
  *
- * Decryptor + skill modifiers are applied in the view (client-side) so the
- * user can compare options without round-trips; this service supplies the base
- * numbers. Cached per import like the manufacturing recipes.
+ * These are the base numbers; InventionMatrix applies the decryptors and the
+ * skills. Cached per import like the manufacturing recipes.
  */
 class InventionCalculator
 {
     private const TTL = 604800;
+
+    /** Ancient relics, which T3 blueprints are invented from in place of a T1 copy. */
+    private const RELIC_CATEGORY = 34;
+
+    /**
+     * Every invention there is, looked up from the blueprint it makes: what
+     * can be invented into it, at which base chance and for how many runs,
+     * and what an attempt from each of those takes.
+     *
+     * @return array{products: array<int,array[]>, sources: array<int,array{relic:bool, datacores:array[], skills:array[]}>}
+     */
+    public function byProduct(): array
+    {
+        if (! IndustryData::isInstalled()) {
+            return ['products' => [], 'sources' => []];
+        }
+
+        return Cache::remember('im:invention_map:v1:' . IndustryData::recipeVersion(), self::TTL, function () {
+            $map = ['products' => [], 'sources' => []];
+
+            $products = DB::table(IndustryData::TABLE_PRODUCTS . ' as p')
+                ->join(IndustryData::TABLE_TYPES . ' as t', 't.type_id', '=', 'p.blueprint_type_id')
+                ->where('p.activity_id', IndustryActivity::INVENTION)
+                ->where('t.published', true)
+                ->get(['p.blueprint_type_id', 'p.product_type_id', 'p.quantity', 'p.probability', 't.category_id']);
+            foreach ($products as $p) {
+                $source = (int) $p->blueprint_type_id;
+                $map['products'][(int) $p->product_type_id][] = [
+                    'source' => $source,
+                    'chance' => (float) ($p->probability ?? 0),
+                    'runs' => (int) $p->quantity,
+                ];
+                $map['sources'][$source] ??= ['relic' => (int) $p->category_id === self::RELIC_CATEGORY, 'datacores' => [], 'skills' => []];
+            }
+
+            foreach (DB::table(IndustryData::TABLE_MATERIALS)->where('activity_id', IndustryActivity::INVENTION)
+                ->get(['blueprint_type_id', 'material_type_id', 'quantity']) as $m) {
+                if (isset($map['sources'][(int) $m->blueprint_type_id])) {
+                    $map['sources'][(int) $m->blueprint_type_id]['datacores'][] = ['type_id' => (int) $m->material_type_id, 'quantity' => (int) $m->quantity];
+                }
+            }
+
+            foreach (DB::table(IndustryData::TABLE_SKILLS . ' as s')
+                ->leftJoin(IndustryData::TABLE_TYPES . ' as t', 't.type_id', '=', 's.skill_type_id')
+                ->where('s.activity_id', IndustryActivity::INVENTION)
+                ->get(['s.blueprint_type_id', 's.skill_type_id', 't.name']) as $k) {
+                if (isset($map['sources'][(int) $k->blueprint_type_id])) {
+                    $map['sources'][(int) $k->blueprint_type_id]['skills'][] = ['skill_id' => (int) $k->skill_type_id, 'name' => (string) $k->name];
+                }
+            }
+
+            return $map;
+        });
+    }
 
     public function invent(int $blueprintTypeId): ?array
     {
@@ -26,7 +79,7 @@ class InventionCalculator
             return null;
         }
 
-        $cacheKey = 'im:invention:' . IndustryData::recipeVersion() . ':' . $blueprintTypeId;
+        $cacheKey = 'im:invention:v2:' . IndustryData::recipeVersion() . ':' . $blueprintTypeId;
 
         return Cache::remember($cacheKey, self::TTL, function () use ($blueprintTypeId) {
             return $this->build($blueprintTypeId);
@@ -82,11 +135,12 @@ class InventionCalculator
             ->where('activity_id', $act)
             ->value('time');
 
-        $bpName = DB::table(IndustryData::TABLE_TYPES)->where('type_id', $bp)->value('name');
+        $type = DB::table(IndustryData::TABLE_TYPES)->where('type_id', $bp)->first(['name', 'category_id']);
 
         return [
             't1_blueprint_type_id' => $bp,
-            't1_blueprint_name' => $bpName ?? ('Blueprint #' . $bp),
+            't1_blueprint_name' => $type->name ?? ('Blueprint #' . $bp),
+            'relic' => (int) ($type->category_id ?? 0) === self::RELIC_CATEGORY,
             'time' => (int) ($time ?? 0),
             'datacores' => $datacores,
             'skills' => $skills,

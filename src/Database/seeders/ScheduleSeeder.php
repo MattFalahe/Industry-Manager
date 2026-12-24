@@ -28,6 +28,16 @@ class ScheduleSeeder extends AbstractScheduleSeeder
                 'ping_before' => null,
                 'ping_after' => null,
             ],
+            // Once a day is plenty for something that waits two weeks, and
+            // early morning is after the nightly work of SeAT and the others.
+            [
+                'command' => 'industry-manager:release-prices',
+                'expression' => '41 5 * * *',
+                'allow_overlap' => false,
+                'allow_maintenance' => false,
+                'ping_before' => null,
+                'ping_after' => null,
+            ],
         ];
     }
 

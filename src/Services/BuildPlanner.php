@@ -38,7 +38,7 @@ class BuildPlanner
     /** @var callable(int,array):array  (activity, recipe) => ['material' => x, 'time' => y] */
     private $bonus;
 
-    /** @var callable(int):float  activity => skill time multiplier */
+    /** @var callable(int,array):float  (activity, recipe) => skill time multiplier */
     private $skillTime;
 
     /** @var array<int,array{hangar:int,pending:int}> */
@@ -127,7 +127,7 @@ class BuildPlanner
             $stepMe = $t === $root ? $me : ($reaction ? 0 : $this->componentMe);
             $stepTe = $t === $root ? $te : ($reaction ? 0 : $this->componentTe);
             $bonus = ($this->bonus)($step['activity'], $recipe);
-            $perRunSeconds = (int) $recipe['time'] * (1 - $stepTe / 100) * $bonus['time'] * ($this->skillTime)($step['activity']);
+            $perRunSeconds = (int) $recipe['time'] * (1 - $stepTe / 100) * $bonus['time'] * ($this->skillTime)($step['activity'], $recipe);
             $jobs = self::split($stepRuns, $perRunSeconds, $this->maxJobSeconds);
 
             foreach ($jobs as $jobRuns) {

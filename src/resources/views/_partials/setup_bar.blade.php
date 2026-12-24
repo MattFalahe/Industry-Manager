@@ -11,6 +11,8 @@
     $stockText = $stockParts ? implode(' and ', $stockParts) : 'nothing';
     if ($stockParts && $setup['stock_in_system_only'] && $facility['system_name']) {
         $stockText .= ' in ' . $facility['system_name'] . ' only';
+    } elseif ($stockParts && $setup['stock_in_system_only']) {
+        $stockText .= ' everywhere, since there\'s no facility to limit it to';
     }
 @endphp
 <div class="im-setup-bar">

@@ -31,6 +31,25 @@ class BlueprintPicksTest extends TestCase
         $this->assertSame([1 => 587], ProductionCalculator::pickBlueprints([[1, 587, true]]));
     }
 
+    /** ME 10 on one and TE 20 on another is not a 10/20 blueprint. */
+    public function test_the_best_blueprint_is_one_blueprint(): void
+    {
+        $rows = [['me' => 9, 'te' => 20], ['me' => 10, 'te' => 0], ['me' => 10, 'te' => 8]];
+
+        $this->assertSame(['me' => 10, 'te' => 8], BlueprintRepository::best($rows));
+        $this->assertNull(BlueprintRepository::best([]));
+    }
+
+    public function test_copies_alike_pool_the_runs_they_have_left(): void
+    {
+        $copy = fn (int $me, int $te, int $runs, int $units = 1) => ['me' => $me, 'te' => $te, 'runs' => $runs, 'units' => $units];
+
+        $this->assertSame(
+            [['me' => 2, 'te' => 4, 'runs' => 23], ['me' => 4, 'te' => 14, 'runs' => 10]],
+            BlueprintRepository::pool([$copy(2, 4, 3), $copy(4, 14, 10), $copy(2, 4, 10, 2)])
+        );
+    }
+
     /** ESI marks an original -1 and a copy -2; a positive quantity is a stack of originals. */
     public function test_a_stack_counts_every_blueprint_in_it(): void
     {

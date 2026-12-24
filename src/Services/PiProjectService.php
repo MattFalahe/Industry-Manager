@@ -96,11 +96,11 @@ class PiProjectService
         PiProjectObjective::where('project_id', $project->id)->where('id', $objectiveId)->delete();
     }
 
-    public function assignPlanet(PiProject $project, int $characterId, int $planetId): void
+    /** @return bool  false when it isn't one of the user's own colonies */
+    public function assignPlanet(PiProject $project, int $characterId, int $planetId): bool
     {
-        // Only the user's own planets may be assigned.
-        if (! in_array($characterId, $this->resolver->characterIds(), true)) {
-            return;
+        if (! $this->planetary->hasColony($characterId, $planetId)) {
+            return false;
         }
 
         PiProjectPlanet::firstOrCreate([
@@ -108,6 +108,8 @@ class PiProjectService
             'character_id' => $characterId,
             'planet_id' => $planetId,
         ]);
+
+        return true;
     }
 
     public function unassignPlanet(PiProject $project, int $id): void
@@ -119,7 +121,7 @@ class PiProjectService
      * Compute the project plan: required materials (all tiers) vs the output
      * rates of assigned planets.
      *
-     * @return array{project:PiProject, objectives:array, required:array, assigned_planets:array, available_planets:array}
+     * @return array{project:PiProject, objectives:array, required:array, slowest:?array, assigned_planets:array, available_planets:array}
      */
     public function overview(PiProject $project): array
     {
@@ -154,27 +156,22 @@ class PiProjectService
         $assigned = $project->planets()->get();
         $assignedSet = $assigned->map(fn ($a) => $a->character_id . ':' . $a->planet_id)->all();
 
-        $supply = [];
-        foreach ($this->planetary->extractors() as $e) {
-            if (in_array($e['character_id'] . ':' . $e['planet_id'], $assignedSet, true)) {
-                $supply[$e['product_type_id']] = ($supply[$e['product_type_id']] ?? 0) + $e['qty_per_hour'];
-            }
-        }
-        foreach ($this->planetary->factories() as $f) {
-            if ($f['output_type_id'] && $f['cycle_time'] && in_array($f['character_id'] . ':' . $f['planet_id'], $assignedSet, true)) {
-                $rate = $f['output_qty'] * $f['factory_count'] * (3600 / $f['cycle_time']);
-                $supply[$f['output_type_id']] = ($supply[$f['output_type_id']] ?? 0) + $rate;
-            }
-        }
-
-        $reqList = array_values($required);
-        foreach ($reqList as &$r) {
-            $rate = $supply[$r['type_id']] ?? 0;
-            $r['supplied_rate'] = (int) round($rate);
-            $r['covered'] = $rate > 0;
-        }
-        unset($r);
+        $mine = fn (array $line) => in_array($line['character_id'] . ':' . $line['planet_id'], $assignedSet, true);
+        $reqList = self::coverage(
+            array_values($required),
+            $this->planetary->extractors()->filter($mine),
+            $this->planetary->factories()->filter($mine),
+            time()
+        );
         usort($reqList, fn ($a, $b) => [$b['tier'] ?? -1, $a['name']] <=> [$a['tier'] ?? -1, $b['name']]);
+
+        // Everything runs side by side, so the project takes as long as its slowest line.
+        $slowest = null;
+        foreach ($reqList as $r) {
+            if ($r['hours'] !== null && ($slowest === null || $r['hours'] > $slowest['hours'])) {
+                $slowest = $r;
+            }
+        }
 
         // Assigned planet display + the user's still-unassigned planets.
         $charNames = DB::table('character_infos')
@@ -201,9 +198,52 @@ class PiProjectService
             'project' => $project,
             'objectives' => $objList,
             'required' => $reqList,
+            'slowest' => $slowest,
             'assigned_planets' => $assignedList,
             'available_planets' => $available,
         ];
+    }
+
+    /**
+     * How long the assigned planets take to make each required amount. An
+     * extractor makes nothing once its program has run out, so only running
+     * ones count. SeAT can't see whether a factory has its inputs, so those
+     * count as running.
+     *
+     * @param  array[]  $required  with type_id and quantity
+     * @param  iterable<array>  $extractors  PlanetaryService::extractors rows on assigned planets
+     * @param  iterable<array>  $factories  PlanetaryService::factories rows on assigned planets
+     * @return array[]  each with supplied_rate an hour, hours to make it all (null when nothing
+     *         makes it) and how many of its extractors have stopped
+     */
+    public static function coverage(array $required, iterable $extractors, iterable $factories, int $now): array
+    {
+        $rate = [];
+        $stopped = [];
+        foreach ($extractors as $e) {
+            $type = $e['product_type_id'];
+            // SeAT keeps the expiry in UTC, as 'Y-m-d H:i:s', which sorts as text.
+            if ($e['expiry_time'] !== null && $e['expiry_time'] > gmdate('Y-m-d H:i:s', $now)) {
+                $rate[$type] = ($rate[$type] ?? 0) + $e['qty_per_hour'];
+            } else {
+                $stopped[$type] = ($stopped[$type] ?? 0) + 1;
+            }
+        }
+        foreach ($factories as $f) {
+            if ($f['output_type_id'] && $f['cycle_time']) {
+                $rate[$f['output_type_id']] = ($rate[$f['output_type_id']] ?? 0) + $f['output_qty'] * $f['factory_count'] * (3600 / $f['cycle_time']);
+            }
+        }
+
+        return array_map(function (array $r) use ($rate, $stopped) {
+            $perHour = $rate[$r['type_id']] ?? 0;
+
+            return $r + [
+                'supplied_rate' => $perHour,
+                'hours' => $perHour > 0 ? $r['quantity'] / $perHour : null,
+                'stopped' => $stopped[$r['type_id']] ?? 0,
+            ];
+        }, $required);
     }
 
     private function flatten(array $node, array &$acc): void

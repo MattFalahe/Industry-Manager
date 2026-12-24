@@ -4,11 +4,13 @@ namespace IndustryManager\Services;
 
 use Illuminate\Support\Facades\DB;
 use IndustryManager\Helpers\IndustrySkill;
+use IndustryManager\Helpers\OpenJobs;
 
 /**
  * Each of the user's characters: how many jobs of each kind their skills
  * allow, and how many are taken. A job holds its slot until it is
- * delivered, so finished jobs waiting in the industry window count too.
+ * delivered, so finished jobs waiting in the industry window count too,
+ * but not ones SeAT simply never saw closed (OpenJobs).
  */
 class SlotService
 {
@@ -37,14 +39,14 @@ class SlotService
         // A corporation job a character installed takes that character's slot,
         // so both tables count, each job once.
         $jobs = [];
-        foreach (DB::table('character_industry_jobs')->whereIn('character_id', $chars)
-            ->whereIn('status', StockService::OPEN_JOB_STATES)->get(['job_id', 'installer_id', 'activity_id']) as $j) {
+        foreach (OpenJobs::only(DB::table('character_industry_jobs')->whereIn('character_id', $chars))
+            ->get(['job_id', 'installer_id', 'activity_id']) as $j) {
             $jobs[(int) $j->job_id] = $j;
         }
         $corps = $this->resolver->ownCorporationIds();
         if ($corps !== []) {
-            foreach (DB::table('corporation_industry_jobs')->whereIn('corporation_id', $corps)->whereIn('installer_id', $chars)
-                ->whereIn('status', StockService::OPEN_JOB_STATES)->get(['job_id', 'installer_id', 'activity_id']) as $j) {
+            foreach (OpenJobs::only(DB::table('corporation_industry_jobs')->whereIn('corporation_id', $corps)->whereIn('installer_id', $chars))
+                ->get(['job_id', 'installer_id', 'activity_id']) as $j) {
                 $jobs[(int) $j->job_id] = $j;
             }
         }
