@@ -7,8 +7,8 @@ return [
     'calculate_label' => 'Use the production calculator',
     'calculate_description' => 'Allows the user to run the calculator (pick a blueprint, ME/TE, qty, get material + time output with best-structure recommendation).',
 
-    'manage_label' => 'Manage Industry Manager settings',
-    'manage_description' => 'Allows changes to per-corp configuration (e.g. default ME tax assumption, future routing map).',
+    'manage_label' => 'Admin',
+    'manage_description' => 'Opens Settings: the state of the static data, and the structures your members build in but your corporations don\'t own.',
 
     'corp_hangars_label' => 'Industry Manager: count corporation hangars',
     'corp_hangars_description' => 'Lets the calculator count what sits in this corporation\'s hangar divisions, and the output of its running jobs, as stock. Without it only the user\'s own characters\' hangars count. A role can limit it to chosen corporations.',

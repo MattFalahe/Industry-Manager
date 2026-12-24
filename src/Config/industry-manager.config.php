@@ -10,7 +10,7 @@ return [
     'permissions' => [
         'industry-manager.view' => 'View Industry Manager',
         'industry-manager.calculate' => 'Use the production calculator',
-        'industry-manager.manage' => 'Manage Industry Manager settings',
+        'industry-manager.manage' => 'Admin',
     ],
 
     // Menu configuration (sidebar nav resolves through Config/Menu/package.sidebar.php).
