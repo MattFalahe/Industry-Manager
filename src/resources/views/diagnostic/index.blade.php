@@ -1,7 +1,7 @@
 @extends('web::layouts.grids.12')
 
-@section('title', 'Diagnostic | Industry Manager')
-@section('page_header', 'Industry Manager Diagnostic')
+@section('title', 'Diagnostics | Industry Manager')
+@section('page_header', 'Industry Manager Diagnostics')
 
 @push('head')
 <link rel="stylesheet" href="{{ asset('vendor/industry-manager/css/industry-manager.css') }}?v=6">
@@ -21,7 +21,7 @@
     <div class="industry-manager">
         <div class="card card-dark">
             <div class="card-header">
-                <h3 class="card-title mb-0"><i class="fas fa-stethoscope mr-2"></i> Industry Manager Diagnostic</h3>
+                <h3 class="card-title mb-0"><i class="fas fa-stethoscope mr-2"></i> Industry Manager Diagnostics</h3>
             </div>
             <div class="card-body">
 

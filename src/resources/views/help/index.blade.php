@@ -22,7 +22,7 @@
                 <ul class="im-text-muted">
                     <li><strong>First import:</strong> within an hour of installing, from SeAT's hourly schedule. Until then those pages show a "recipe data not loaded yet" notice. Pages built on data SeAT syncs (blueprints, jobs, structures, planetary colonies) work from the start.</li>
                     <li><strong>Updates:</strong> the hourly check asks CCP for a new build at most every 20 hours and downloads it only when something Industry Manager uses has changed. It imports again every 30 days regardless.</li>
-                    <li><strong>A failed import changes nothing.</strong> The tables keep the build they had, and the schedule tries again 6 hours later. The Diagnostic page says why it failed.</li>
+                    <li><strong>A failed import changes nothing.</strong> The tables keep the build they had, and the schedule tries again 6 hours later. @can('global.superuser') The Diagnostics page says why it failed. @endcan</li>
                 </ul>
 
                 <h4>What's in v1.0.0</h4>
@@ -93,7 +93,9 @@
                     <li><strong>Facilities:</strong> structures your corporations own are picked up with their fitted rigs. Add the ones your members use but don't own, with their rigs, on the Settings page; every user can then pick them in their setup.</li>
                     <li><strong>Prices:</strong> Manager Core keeps the prices these pages use fresh. Once a day Industry Manager tells it to stop for any that no page has needed for two weeks, so its list follows what your members look at.</li>
                     <li><strong>Corporation hangars</strong> need the <em>Industry Manager: count corporation hangars</em> permission, a corporation permission, so a role can limit it to chosen corporations.</li>
-                    <li><strong>Diagnostic</strong> lives at <code>/industry-manager/diagnostic</code> (admin-only, not in the sidebar): health checks for the static data, row counts per table, the import history, and a line-by-line material trace.</li>
+                    @can('global.superuser')
+                        <li><strong><a href="{{ route('industry-manager.diagnostic') }}">Diagnostics</a></strong> is in the sidebar for SeAT admins only, right above Settings: health checks for the static data, row counts per table, the import history, and a line-by-line material trace.</li>
+                    @endcan
                 </ul>
 
                 <h4>Commands</h4>

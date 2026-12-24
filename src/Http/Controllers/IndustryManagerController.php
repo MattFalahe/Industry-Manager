@@ -654,7 +654,7 @@ class IndustryManagerController extends Controller
     }
 
     /**
-     * Diagnostic page — admin-only, tabbed:
+     * Diagnostics page — SeAT admins only, tabbed:
      *   Health Checks (default) / Data Integrity / Imports / Industry Trace
      */
     public function diagnostic(Request $request, StatusService $status, ProductionCalculator $calc, SetupService $setups, FacilityService $facilities)

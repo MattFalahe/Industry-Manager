@@ -101,16 +101,20 @@ return [
                 'permission' => 'industry-manager.view',
             ],
             [
+                'name'  => 'Diagnostics',
+                'label' => 'industry-manager::menu.diagnostics',
+                'icon'  => 'fas fa-stethoscope',
+                'route' => 'industry-manager.diagnostic',
+                'permission' => 'global.superuser',
+            ],
+            [
                 'name'  => 'Settings',
                 'label' => 'industry-manager::menu.settings',
                 'icon'  => 'fas fa-cog',
                 'route' => 'industry-manager.settings',
                 'permission' => 'industry-manager.manage',
             ],
-            // Diagnostic page is intentionally NOT in the sidebar. Same
-            // pattern as SM / MM / BB / Pings: reach via URL at
-            // /industry-manager/diagnostic, admin-gated, used for
-            // troubleshooting the static data and the calculator.
+
             [
                 'name'  => 'Help & Documentation',
                 'label' => 'industry-manager::menu.help',

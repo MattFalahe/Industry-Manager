@@ -13,7 +13,7 @@ use IndustryManager\Sde\SdeValidator;
 
 /**
  * StatusService — facts about the plugin's static data, shared by the
- * Settings page and the Diagnostic tabs.
+ * Settings page and the Diagnostics tabs.
  *
  * Row counts are cached per import, so loading either page doesn't COUNT(*)
  * the large tables every time.

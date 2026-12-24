@@ -174,11 +174,11 @@ Route::group([
         'middleware' => 'can:industry-manager.view',
     ])->where(['id' => '[0-9]{1,18}', 'rowId' => '[0-9]{1,18}']);
 
-    // Diagnostic: admin-only and not in the sidebar, reached by URL or from
-    // the static data notice.
+    // Diagnostics: SeAT admins only, so there's no permission of the plugin's
+    // own to hand out by accident.
     Route::get('/diagnostic', [
         'as' => 'industry-manager.diagnostic',
         'uses' => 'IndustryManagerController@diagnostic',
-        'middleware' => 'can:industry-manager.admin',
+        'middleware' => 'can:global.superuser',
     ]);
 });

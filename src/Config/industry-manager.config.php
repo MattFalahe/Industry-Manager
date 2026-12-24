@@ -11,7 +11,6 @@ return [
         'industry-manager.view' => 'View Industry Manager',
         'industry-manager.calculate' => 'Use the production calculator',
         'industry-manager.manage' => 'Manage Industry Manager settings',
-        'industry-manager.admin' => 'Administer Industry Manager (diagnostic page)',
     ],
 
     // Menu configuration (sidebar nav resolves through Config/Menu/package.sidebar.php).

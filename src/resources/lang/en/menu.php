@@ -15,7 +15,7 @@ return [
     'pi_overview' => 'Planetary Industry',
     'pi_schematics' => 'PI Schematics',
     'pi_projects' => 'PI Projects',
+    'diagnostics' => 'Diagnostics',
     'settings' => 'Settings',
     'help' => 'Help & Documentation',
-    'diagnostic' => 'Diagnostic',
 ];

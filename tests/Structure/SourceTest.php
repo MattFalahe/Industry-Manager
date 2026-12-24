@@ -282,7 +282,31 @@ class SourceTest extends TestCase
         return $known;
     }
 
-    /** The Diagnostic page looks the schedule up by its exact command line. */
+    /** SeAT admins only: a permission of the plugin's own could be handed to anyone. */
+    public function test_diagnostics_are_for_seat_admins_and_nobody_else_is_shown_a_link(): void
+    {
+        $this->assertMatchesRegularExpression(
+            "/'as' => 'industry-manager\.diagnostic',[^\]]*'middleware' => 'can:global\.superuser'/",
+            file_get_contents(self::SRC . 'Http/routes.php')
+        );
+
+        $entries = (require self::SRC . 'Config/Menu/package.sidebar.php')['industry-manager']['entries'];
+        $routes = array_column($entries, 'route');
+        $at = array_search('industry-manager.diagnostic', $routes, true);
+        $this->assertNotFalse($at);
+        $this->assertSame('global.superuser', $entries[$at]['permission']);
+        $this->assertSame('industry-manager.settings', $routes[$at + 1]);
+
+        foreach (self::files('.blade.php', 'resources/views') as $file) {
+            if (str_contains(str_replace('\\', '/', $file), '/views/diagnostic/')) {
+                continue;
+            }
+            $open = preg_replace("/@can\('global\.superuser'\).*?@endcan/s", '', file_get_contents($file));
+            $this->assertDoesNotMatchRegularExpression('/diagnostic/i', $open, $file);
+        }
+    }
+
+    /** The Diagnostics page looks the schedule up by its exact command line. */
     public function test_the_schedule_runs_real_commands_and_diagnostics_look_for_the_same_line(): void
     {
         $known = $this->commands();

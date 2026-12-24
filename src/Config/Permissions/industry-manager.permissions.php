@@ -13,8 +13,4 @@ return [
         'label' => 'industry-manager::permissions.manage_label',
         'description' => 'industry-manager::permissions.manage_description',
     ],
-    'admin' => [
-        'label' => 'industry-manager::permissions.admin_label',
-        'description' => 'industry-manager::permissions.admin_description',
-    ],
 ];
